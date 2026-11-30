@@ -1,0 +1,19 @@
+{
+  "WT014": { "items": { "180g 50매": { "stock_bx": 756, "daily_bx": 64.5 }, "180g 100매": { "stock_bx": 157, "daily_bx": 14.5 }, "100g 60매": { "stock_bx": 77, "daily_bx": 14.0 }, "180g 30매": { "stock_bx": 268, "daily_bx": 14.0 } } },
+  "WT008": { "items": { "180g 50매": { "stock_bx": 677, "daily_bx": 58.0 }, "180g 100매": { "stock_bx": 112, "daily_bx": 22.5 }, "100g 60매": { "stock_bx": 77, "daily_bx": 16.0 }, "180g 30매": { "stock_bx": 328, "daily_bx": 13.0 } } },
+  "WT009": { "items": { "180g 50매": { "stock_bx": 817, "daily_bx": 10.5 }, "180g 100매": { "stock_bx": 124, "daily_bx": 1.0 }, "100g 60매": { "stock_bx": 103, "daily_bx": 3.5 }, "180g 30매": { "stock_bx": 237, "daily_bx": 1.0 } } },
+  "WT004": { "items": { "180g 50매": { "stock_bx": 796, "daily_bx": 18.0 }, "180g 100매": { "stock_bx": 123, "daily_bx": 8.0 }, "100g 60매": { "stock_bx": 244, "daily_bx": 7.0 }, "180g 30매": { "stock_bx": 421, "daily_bx": 3.0 } } },
+  "WT002": { "items": { "180g 50매": { "stock_bx": 947, "daily_bx": 27.0 }, "180g 100매": { "stock_bx": 77, "daily_bx": 3.5 }, "100g 60매": { "stock_bx": 219, "daily_bx": 2.5 }, "180g 30매": { "stock_bx": 228, "daily_bx": 5.0 } } },
+  "WT001": { "items": { "180g 50매": { "stock_bx": 773, "daily_bx": 30.0 }, "180g 100매": { "stock_bx": 176, "daily_bx": 6.0 }, "100g 60매": { "stock_bx": 206, "daily_bx": 7.0 }, "180g 30매": { "stock_bx": 315, "daily_bx": 5.0 } } },
+  "WT003": { "items": { "180g 50매": { "stock_bx": 789, "daily_bx": 22.5 }, "180g 100매": { "stock_bx": 182, "daily_bx": 3.0 }, "100g 60매": { "stock_bx": 92, "daily_bx": 10.0 }, "180g 30매": { "stock_bx": 376, "daily_bx": 8.0 } } },
+  "WT015": { "items": { "180g 50매": { "stock_bx": 0, "daily_bx": 0 }, "180g 100매": { "stock_bx": 0, "daily_bx": 0 }, "100g 60매": { "stock_bx": 0, "daily_bx": 0 }, "180g 30매": { "stock_bx": 0, "daily_bx": 0 } } },
+  "WT019": { "items": { "180g 50매": { "stock_bx": 0, "daily_bx": 0 }, "180g 100매": { "stock_bx": 0, "daily_bx": 0 }, "100g 60매": { "stock_bx": 0, "daily_bx": 0 }, "180g 30매": { "stock_bx": 0, "daily_bx": 0 } } },
+  "WT013": { "items": { "180g 50매": { "stock_bx": 472, "daily_bx": 12.5 }, "180g 100매": { "stock_bx": 69, "daily_bx": 3.5 }, "100g 60매": { "stock_bx": 107, "daily_bx": 5.5 }, "180g 30매": { "stock_bx": 111, "daily_bx": 3.5 } } },
+  "WT016": { "items": { "180g 50매": { "stock_bx": 0, "daily_bx": 0 }, "180g 100매": { "stock_bx": 0, "daily_bx": 0 }, "100g 60매": { "stock_bx": 0, "daily_bx": 0 }, "180g 30매": { "stock_bx": 0, "daily_bx": 0 } } },
+  "WT017": { "items": { "180g 50매": { "stock_bx": 0, "daily_bx": 0 }, "180g 100매": { "stock_bx": 0, "daily_bx": 0 }, "100g 60매": { "stock_bx": 0, "daily_bx": 0 }, "180g 30매": { "stock_bx": 0, "daily_bx": 0 } } },
+  "WT018": { "items": { "180g 50매": { "stock_bx": 0, "daily_bx": 0 }, "180g 100매": { "stock_bx": 0, "daily_bx": 0 }, "100g 60매": { "stock_bx": 45, "daily_bx": 12.5 }, "180g 30매": { "stock_bx": 0, "daily_bx": 0 } } },
+  "WT012": { "items": { "180g 50매": { "stock_bx": 252, "daily_bx": 15.0 }, "180g 100매": { "stock_bx": 84, "daily_bx": 5.0 }, "100g 60매": { "stock_bx": 112, "daily_bx": 8.0 }, "180g 30매": { "stock_bx": 240, "daily_bx": 5.0 } } },
+  "WT006": { "items": { "180g 50매": { "stock_bx": 794, "daily_bx": 50.5 }, "180g 100매": { "stock_bx": 116, "daily_bx": 20.0 }, "100g 60매": { "stock_bx": 195, "daily_bx": 11.0 }, "180g 30매": { "stock_bx": 224, "daily_bx": 9.5 } } },
+  "WT007": { "items": { "180g 50매": { "stock_bx": 789, "daily_bx": 44.5 }, "180g 100매": { "stock_bx": 89, "daily_bx": 23.0 }, "100g 60매": { "stock_bx": 87, "daily_bx": 11.0 }, "180g 30매": { "stock_bx": 212, "daily_bx": 10.0 } } },
+  "WT010": { "items": { "180g 50매": { "stock_bx": 735, "daily_bx": 71.0 }, "180g 100매": { "stock_bx": 131, "daily_bx": 17.5 }, "100g 60매": { "stock_bx": 70, "daily_bx": 18.5 }, "180g 30매": { "stock_bx": 211, "daily_bx": 11.0 } } }
+}

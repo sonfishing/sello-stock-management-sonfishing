@@ -16,7 +16,9 @@ export default defineConfig({
         cstodolist: resolve(__dirname, 'cs_todolist.html'),
         kanban: resolve(__dirname, 'kanban.html'),
         todolist: resolve(__dirname, 'todolist.html'),
-        kakao_alert: resolve(__dirname, 'kakao_alert.html')
+        kakao_alert: resolve(__dirname, 'kakao_alert.html'),
+        eflex_convert: resolve(__dirname, 'eFlex_convert.html'),
+        eflex_import: resolve(__dirname, 'eflex_import.html')
       }
     }
   }

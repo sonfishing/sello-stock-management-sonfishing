@@ -1,0 +1,2368 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>손피싱 eFlex 발송건 추출 프로그램</title>
+    <!-- Vue 3 CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- SheetJS CDN -->
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.css" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #6366f1;
+            --primary-hover: #4f46e5;
+            --bg-gradient: linear-gradient(135deg, #1e1b4b 0%, #312e81 100%);
+            --glass-bg: rgba(255, 255, 255, 0.05);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --text: #f8fafc;
+            --text-dim: #94a3b8;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Pretendard', sans-serif;
+            background: var(--bg-gradient);
+            color: var(--text);
+            min-height: 100vh;
+        }
+
+        #app {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .main-layout {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            transition: filter 0.4s;
+        }
+
+        .main-layout.dimmed {
+            filter: blur(4px) brightness(0.9);
+            pointer-events: none;
+        }
+
+        .top-bar {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            height: 60px;
+            background: #ffffff;
+            border-bottom: 1px solid #E5E8EB;
+            flex-shrink: 0;
+        }
+
+        .left-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .menu-btn {
+            border: none;
+            padding: 10px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.2s ease;
+            font-size: 14px;
+            background: #F9FAFB;
+            color: #4E5968;
+        }
+
+        .menu-btn:hover {
+            background: #F2F4F6;
+        }
+
+        .hamburger-btn {
+            font-size: 18px;
+            padding: 0 12px;
+        }
+
+        .title {
+            font-size: 20px;
+            font-weight: 700;
+            color: #333D4B;
+            margin: 0;
+            letter-spacing: -0.5px;
+        }
+
+        .content-area {
+            flex: 1;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 0;
+        }
+
+        .container {
+            width: 98%;
+            max-width: 1600px;
+            padding: 1.5rem;
+            background: var(--glass-bg);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--glass-border);
+            border-radius: 24px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+            transition: all 0.5s ease;
+        }
+
+        .app-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2.5rem;
+            text-align: left;
+            margin-top: 2rem;
+            transition: all 0.5s ease;
+        }
+
+        .app-grid.has-file {
+            grid-template-columns: 1fr 1.2fr 1fr;
+        }
+
+        @media (max-width: 1400px) {
+            .app-grid.has-file {
+                grid-template-columns: 1fr 1fr;
+            }
+        }
+
+        @media (max-width: 1024px) {
+
+            .app-grid,
+            .app-grid.has-file {
+                grid-template-columns: 1fr;
+            }
+
+            .container {
+                max-width: 600px;
+                text-align: center;
+            }
+        }
+
+        .column {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            animation: fadeIn 0.5s ease;
+        }
+
+        h1 {
+            font-weight: 800;
+        }
+
+        p {
+            color: var(--text-dim);
+        }
+
+        .upload-zone {
+            border: 2px dashed var(--glass-border);
+            border-radius: 16px;
+            padding: 1.5rem;
+            margin-bottom: 0.5rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+        }
+
+        .upload-zone:hover,
+        .upload-zone.dragging {
+            border-color: var(--primary);
+            background: rgba(99, 102, 241, 0.05);
+        }
+
+        .upload-zone input {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            opacity: 0;
+            cursor: pointer;
+        }
+
+        .upload-zone i {
+            font-size: 2rem;
+            color: var(--primary);
+            flex-shrink: 0;
+        }
+
+        .btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 1rem 2rem;
+            border-radius: 12px;
+            font-weight: 600;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .btn:hover {
+            background: var(--primary-hover);
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+        }
+
+        .actions {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--glass-border);
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.2);
+            box-shadow: 0 4px 12px rgba(255, 255, 255, 0.1);
+        }
+
+        .status {
+            margin-top: 1rem;
+            font-size: 0.9rem;
+            color: #10b981;
+        }
+
+        .file-info {
+            margin-top: 1rem;
+            padding: 1rem;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 8px;
+            font-size: 0.85rem;
+            text-align: left;
+        }
+
+        .stats-info {
+            margin-top: 1rem;
+            padding: 1rem;
+            background: rgba(99, 102, 241, 0.1);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            border-radius: 12px;
+            font-size: 0.9rem;
+            text-align: left;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .stats-info strong {
+            color: #818cf8;
+        }
+
+        .stats-badge {
+            background: var(--primary);
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-weight: bold;
+            font-size: 0.8rem;
+            margin-left: 4px;
+        }
+
+        .filter-section {
+            margin-bottom: 0.5rem;
+            text-align: left;
+            background: rgba(255, 255, 255, 0.03);
+            padding: 1.2rem;
+            border-radius: 16px;
+            border: 1px solid var(--glass-border);
+        }
+
+        .filter-section h3 {
+            font-size: 1rem;
+            margin-top: 0;
+            margin-bottom: 1rem;
+            color: var(--text-dim);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .filter-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 1rem;
+        }
+
+        .filter-item {
+            display: flex;
+            align-items: center;
+            background: rgba(99, 102, 241, 0.15);
+            border: 1px solid var(--primary);
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            gap: 8px;
+        }
+
+        .filter-item button {
+            background: none;
+            border: none;
+            color: var(--text);
+            cursor: pointer;
+            font-size: 1rem;
+            padding: 0;
+            line-height: 1;
+        }
+
+        .filter-input-group {
+            display: flex;
+            gap: 8px;
+        }
+
+        .filter-input-group input {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--glass-border);
+            border-radius: 8px;
+            padding: 8px 12px;
+            color: var(--text);
+            font-family: inherit;
+        }
+
+        .filter-input-group input:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+
+        .add-btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 0 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+
+        /* Micro-animations */
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .sync-section {
+            margin-bottom: 0.5rem;
+            text-align: left;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 0.8rem;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .sync-info {
+            font-size: 0.85rem;
+            color: var(--text-dim);
+        }
+
+        .sync-info strong {
+            color: #10b981;
+        }
+
+        .btn-sync {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            border: 1px solid var(--glass-border);
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-sync:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .checkbox-group {
+            margin-bottom: 1rem;
+            text-align: left;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.9rem;
+            color: var(--text-dim);
+        }
+
+        .checkbox-group input {
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+        }
+
+        .log-section {
+            margin-top: 0.5rem;
+            text-align: left;
+            background: rgba(255, 255, 255, 0.03);
+            padding: 1.2rem;
+            border-radius: 16px;
+            border: 1px solid var(--glass-border);
+        }
+
+        .log-section h3 {
+            font-size: 1rem;
+            margin-top: 0;
+            margin-bottom: 1rem;
+            color: var(--text-dim);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .log-list {
+            max-height: 200px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .log-item {
+            font-size: 0.8rem;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 8px;
+            border-left: 3px solid var(--primary);
+            line-height: 1.5;
+        }
+
+        .log-item .time {
+            color: var(--text-dim);
+            font-weight: 600;
+        }
+
+        .log-item .filename {
+            color: #818cf8;
+        }
+
+        .log-item .stats {
+            color: #10b981;
+            margin-top: 4px;
+        }
+
+        .container {
+            animation: fadeIn 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        /* 프리미엄 툴팁 스타일 */
+        [data-tooltip] {
+            position: relative;
+        }
+
+        [data-tooltip]::after {
+            content: attr(data-tooltip);
+            position: absolute;
+            bottom: 130%;
+            left: 50%;
+            transform: translateX(-50%) translateY(10px);
+            background: rgba(15, 23, 42, 0.95);
+            color: #f8fafc;
+            padding: 10px 14px;
+            border-radius: 10px;
+            font-size: 0.75rem;
+            font-weight: 500;
+            width: max-content;
+            max-width: 250px;
+            line-height: 1.4;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s cubic-bezier(0.23, 1, 0.32, 1);
+            z-index: 1000;
+            pointer-events: none;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(8px);
+            text-align: center;
+        }
+
+        /* 툴팁 화살표 */
+        [data-tooltip]::before {
+            content: '';
+            position: absolute;
+            bottom: 110%;
+            left: 50%;
+            transform: translateX(-50%) translateY(10px);
+            border: 6px solid transparent;
+            border-top-color: rgba(15, 23, 42, 0.95);
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s cubic-bezier(0.23, 1, 0.32, 1);
+            z-index: 1000;
+            pointer-events: none;
+        }
+
+        [data-tooltip]:hover::after,
+        [data-tooltip]:hover::before {
+            opacity: 1;
+            visibility: visible;
+            transform: translateX(-50%) translateY(0);
+        }
+
+        /* Left Side Menu (SideMenu.vue 동일) */
+        .left-off-canvas-menu {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 280px;
+            height: 100vh;
+            background: #ffffff;
+            box-shadow: 10px 0 30px rgba(0, 0, 0, 0.15);
+            z-index: 2000;
+            transform: translateX(-100%);
+            transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .left-off-canvas-menu.active {
+            transform: translateX(0);
+        }
+
+        .left-menu-inner {
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            min-height: 0;
+            overflow: hidden;
+        }
+
+        .left-menu-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #e5e8eb;
+            padding-bottom: 10px;
+            flex-shrink: 0;
+        }
+
+        .left-menu-header h2 {
+            margin: 0;
+            font-size: 20px;
+            color: #333d4b;
+        }
+
+        .close-left-menu-btn {
+            background: none;
+            border: none;
+            font-size: 32px;
+            color: #8b95a1;
+            cursor: pointer;
+            line-height: 1;
+        }
+
+        .close-left-menu-btn:hover {
+            color: #333d4b;
+        }
+
+        .left-nav-links {
+            display: flex;
+            flex-direction: column;
+            gap: 1px;
+            overflow-y: auto;
+            flex: 1;
+            min-height: 0;
+        }
+
+        .nav-link {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 14px 16px;
+            text-decoration: none;
+            color: #4e5968;
+            font-size: 16px;
+            font-weight: 600;
+            border-radius: 12px;
+            background: #f9fafb;
+            transition: all 0.2s ease;
+        }
+
+        .nav-link:hover {
+            background: #e8f3ff;
+            color: #3182f6;
+            transform: translateX(5px);
+        }
+
+        .nav-link.active {
+            background: #e8f3ff;
+            color: #3182f6;
+            font-weight: 600;
+        }
+
+        .nav-link .icon {
+            font-size: 16px;
+        }
+
+        .nav-badge {
+            margin-left: auto;
+            background: #F04438;
+            color: #ffffff;
+            font-size: 11px;
+            font-weight: 700;
+            min-width: 18px;
+            height: 18px;
+            border-radius: 999px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0 5px;
+            line-height: 1;
+        }
+
+        /* 다운로드 전 미리보기 */
+        .preview-toggle {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            color: var(--text-dim);
+            user-select: none;
+        }
+
+        .preview-toggle input {
+            width: 16px;
+            height: 16px;
+            accent-color: var(--primary);
+            cursor: pointer;
+        }
+
+        .preview-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.65);
+            backdrop-filter: blur(4px);
+            z-index: 3000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .preview-modal {
+            background: rgba(30, 27, 75, 0.97);
+            border: 1px solid var(--glass-border);
+            border-radius: 16px;
+            width: 96%;
+            max-width: 1400px;
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+        }
+
+        .preview-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--glass-border);
+            flex-shrink: 0;
+        }
+
+        .preview-header h3 {
+            margin: 0;
+            font-size: 1.1rem;
+            color: var(--text);
+        }
+
+        .preview-close {
+            background: none;
+            border: none;
+            color: var(--text-dim);
+            font-size: 28px;
+            cursor: pointer;
+            line-height: 1;
+            padding: 0;
+        }
+
+        .preview-close:hover {
+            color: var(--text);
+        }
+
+        .preview-table-wrap {
+            flex: 1;
+            overflow: auto;
+            padding: 12px 20px;
+            min-height: 0;
+        }
+
+        .preview-table {
+            border-collapse: collapse;
+            font-size: 0.8rem;
+            white-space: nowrap;
+            color: var(--text);
+        }
+
+        .preview-table th,
+        .preview-table td {
+            border: 1px solid var(--glass-border);
+            padding: 6px 10px;
+            text-align: left;
+        }
+
+        .preview-table th {
+            background: rgba(255, 255, 255, 0.1);
+            position: sticky;
+            top: 0;
+            z-index: 1;
+        }
+
+        .preview-table tbody tr:nth-child(even) {
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .preview-table tbody tr:hover {
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .preview-note {
+            padding: 6px 20px;
+            font-size: 0.75rem;
+            color: var(--text-dim);
+            flex-shrink: 0;
+        }
+
+        .preview-footer {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            padding: 14px 20px;
+            border-top: 1px solid var(--glass-border);
+            flex-shrink: 0;
+        }
+
+        .preview-footer .preview-btn {
+            width: auto;
+            padding: 0.6rem 1.5rem;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="app">
+        <div class="left-off-canvas-menu" :class="{ active: showLeftMenu }">
+            <div class="left-menu-inner">
+                <div class="left-menu-header">
+                    <h2>메뉴</h2>
+                    <button class="close-left-menu-btn" @click="showLeftMenu = false">&times;</button>
+                </div>
+                <nav class="left-nav-links">
+                    <a v-for="link in menuLinks" :key="link.href" :href="link.href" class="nav-link"
+                        :class="{ active: link.href === 'eFlex_convert.html' }"
+                        @click="link.href === 'kakao_alert.html' && (localStorage.setItem('kakao_alert_seen', new Date().toISOString()), alertBadge = 0)">
+                        <span class="icon">{{ link.icon }}</span>{{ link.label }}
+                        <span v-if="link.href === 'kakao_alert.html' && alertBadge > 0" class="nav-badge">
+                            {{ alertBadge > 99 ? '99+' : alertBadge }}
+                        </span>
+                    </a>
+                </nav>
+            </div>
+        </div>
+
+        <div class="main-layout" :class="{ 'dimmed': showLeftMenu }">
+            <header class="top-bar">
+                <div class="left-actions">
+                    <button class="menu-btn hamburger-btn" @click="showLeftMenu = !showLeftMenu">
+                        <span class="icon">☰</span>
+                    </button>
+                    <h1 class="title">🔄 손피싱 eFlex 발송건 추출 프로그램</h1>
+                </div>
+            </header>
+
+            <div class="content-area">
+                <div class="container">
+                    <p style="text-align: center; margin: 0 0 1rem;">엑셀 파일을 업로드하고 변환된 버전을 다운로드하세요.</p>
+
+                    <div class="app-grid" :class="{ 'has-file': file }">
+            <!-- 1열: 업로드 및 동기화 상태 -->
+            <div class="column">
+                <div class="upload-zone" :class="{ dragging: isDragging }" @dragover.prevent="isDragging = true"
+                    @dragleave.prevent="isDragging = false" @drop.prevent="handleDrop">
+                    <template v-if="!file">
+                        <i>📁</i>
+                        <span>파일을 선택하거나 드래그하여 업로드하세요</span>
+                    </template>
+                    <template v-else>
+                        <i>📄</i>
+                        <span>{{ file.name }}</span>
+                    </template>
+                    <input type="file" @change="handleFileSelect" accept=".xlsx, .xls">
+                </div>
+
+                <div class="actions" v-if="file">
+                    <label class="preview-toggle"
+                        data-tooltip="체크 해제 시 변환/추출된 파일의 DB번호를 발송 이력에 등록하지 않습니다">
+                        <input type="checkbox" v-model="addToHistory">
+                        📝 업로드파일 변환/추출시 이력추가
+                    </label>
+                    <label class="preview-toggle">
+                        <input type="checkbox" v-model="previewBeforeDownload">
+                        👀 다운로드 전 미리보기 (엑셀 내용을 웹에서 확인)
+                    </label>
+                    <button class="btn btn-secondary" @click="convertToEflex"
+                        style="background: rgba(99, 102, 241, 0.2); border-color: var(--primary);">
+                        <span>📦 eFlex 양식 변환 시작</span>
+                    </button>
+                    <button class="btn btn-secondary" @click="downloadExcludedOriginal"
+                        data-tooltip="필터 미대상 건 + 합배송 조합 제외건을 함께 추출합니다">
+                        <span>🚫 필터 제외건 추출</span>
+                    </button>
+                    <button class="btn btn-secondary" @click="downloadAllOriginal"
+                        data-tooltip="업로드 파일의 모든 행(필터 제외건 + eFlex 발송건)을 원본 양식으로 추출합니다 (파일명: CJ전체변환_날짜시각)">
+                        <span>📤 전체 추출 (원본양식)</span>
+                    </button>
+                </div>
+
+                <div class="sync-section">
+                    <div class="sync-info" style="text-align: left;">
+                        <span>🔄 자동 이력 관리: </span>
+                        <strong>{{ historyDB.size }}건 로드됨</strong>
+                    </div>
+                    <button class="btn-sync" @click="clearHistory" style="color: #ef4444;">이력 삭제</button>
+                </div>
+
+                <!-- 상태 메시지 이동: 1열 하단 -->
+                <div v-if="status" class="status"
+                    style="margin-top: 0.5rem; padding: 0.8rem; background: rgba(16, 185, 129, 0.1); border-radius: 12px; border: 1px solid rgba(16, 185, 129, 0.2); text-align: center;">
+                    {{ status }}
+                </div>
+
+                <div class="log-section" style="margin-top: 0.75rem;">
+                    <h3 style="border-bottom: 1px solid var(--glass-border); padding-bottom: 0.5rem;">
+                        <span>☁️ R2 저장 파일</span>
+                        <button class="btn-sync" @click="loadCloudFiles" :disabled="cloudFilesLoading">
+                            {{ cloudFilesLoading ? '로딩중...' : '새로고침' }}
+                        </button>
+                    </h3>
+                    <div class="log-list" style="max-height: 170px; overflow-y: auto;">
+                        <div class="log-item" v-for="f in cloudFiles" :key="f.key" style="align-items: center;">
+                            <div style="flex: 1; min-width: 0;">
+                                <div class="filename" style="font-size: 0.75rem;">
+                                    {{ f.kind === 'original' ? '📥 원본' : '📤 변환' }} · {{ f.name }}
+                                </div>
+                                <div class="stats" style="font-size: 0.7rem;">
+                                    {{ (f.size / 1024).toFixed(1) }} KB ·
+                                    {{ f.uploaded ? f.uploaded.slice(0, 16).replace('T', ' ') : '' }}
+                                </div>
+                            </div>
+                            <a class="btn-sync" :href="'/api/eflex_convert_files?download=' + encodeURIComponent(f.key)"
+                                download style="text-decoration: none; color: var(--primary);">↓</a>
+                        </div>
+                        <div v-if="cloudFiles.length === 0 && !cloudFilesLoading"
+                            style="font-size: 0.75rem; color: var(--text-dim); padding: 8px 0; text-align: center;">
+                            저장된 파일이 없습니다.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2열: 파일 정보 (파일 업로드 시 노출) -->
+            <div class="column" v-if="file">
+
+                <div class="file-info">
+                    <strong>📍 파일 상세 정보</strong><br>
+                    <div style="margin: 8px 0; color: var(--text-dim); font-size: 0.8rem;">
+                        파일명: {{ file.name }}<br>
+                        크기: {{ (file.size / 1024).toFixed(2) }} KB
+                    </div>
+                    <div v-if="fileStats" class="stats-info"
+                        style="background: rgba(16, 185, 129, 0.05); border-color: rgba(16, 185, 129, 0.2);">
+                        <div style="font-size: 0.85rem;">📊 <strong>총 데이터:</strong> <span style="color: #10b981;">{{
+                                fileStats.total }}</span>행</div>
+                        <div style="font-size: 0.85rem;">👤 <strong>실 수령인:</strong> <span style="color: #10b981;">{{
+                                fileStats.unique }}</span>명</div>
+                        <div style="font-size: 0.85rem;">📈 <strong>송장 예상:</strong> {{ fileStats.unique }} / {{
+                            fileStats.total }}
+                            <span class="stats-badge" style="background: #10b981;">{{ ((fileStats.unique /
+                                fileStats.total) * 100).toFixed(1) }}%</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 이력 섹션 이동: 2열 중앙 -->
+                <div class="log-section" v-if="downloadLogs.length > 0" style="margin-top: 0;">
+                    <h3 style="border-bottom: 1px solid var(--glass-border); padding-bottom: 0.5rem;">
+                        <span>📜 최근 다운로드 이력</span>
+                        <button class="btn-sync" @click="clearLogs"
+                            style="padding: 2px 8px; font-size: 0.7rem; color: #ef4444;">기록 삭제</button>
+                    </h3>
+                    <div class="log-list" style="max-height: 180px; overflow-y: auto;">
+                        <div v-for="(log, index) in reversedLogs" :key="index" class="log-item">
+                            <div class="time" style="font-size: 0.7rem;">{{ log.time }}</div>
+                            <div class="filename"
+                                style="font-size: 0.75rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                📁 {{ log.filename }}</div>
+                            <div class="stats" style="font-size: 0.7rem;">
+                                📊 총 {{ log.total }}행 | 👤 {{ log.unique }}명 | 📄 {{ log.invoices }}건
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3열: 필터 설정 및 로그 -->
+            <div class="column">
+                <div class="filter-section" style="margin-bottom: 0;">
+                    <h3 style="border-bottom: 1px solid var(--glass-border); padding-bottom: 0.5rem;">
+                        <span>⚙️ 필터 및 옵션</span>
+                        <small v-if="filterCodes.length > 0">{{ filterCodes.length }}개</small>
+                    </h3>
+
+                    <div class="checkbox-group"
+                        style="margin-top: 1rem; background: rgba(16, 185, 129, 0.1); padding: 8px; border-radius: 8px; border: 1px dashed rgba(16, 185, 129, 0.3);">
+                        <label data-tooltip="품목별 지정된 박싱 수량을 초과하는 주문을 자동으로 여러 줄(수량 분할)로 나눕니다."
+                            style="display: flex; align-items: center; gap: 8px; cursor: pointer; color: #10b981; font-weight: 600;">
+                            <input type="checkbox" v-model="useSplitRows">
+                            ✂️ 수량 기준 배송 분할
+                        </label>
+                        <label data-tooltip="분할 후 남은 잔여 수량(예: 60+60+120)을 같은 사람·같은 품목끼리 모아 한 박스로 합쳐 박스 수를 최소화합니다. 판정은 원본 이름 기준으로 하므로, 이름 분리(_1)로 갈라진 주문도 원본 이름이 같으면 합쳐지고 원본 이름이 다르면 합치지 않습니다. 수량 기준 배송 분할이 켜져 있을 때만 적용됩니다. (다른 품목 간 합포장은 준비 중)"
+                            style="display: flex; align-items: center; gap: 8px; cursor: pointer; color: #10b981; font-weight: 600; margin-top: 6px;">
+                            <input type="checkbox" v-model="packRemainders">
+                            📦 분할체크 + 합포가능한 다른 품목과 합포장처리
+                        </label>
+                    </div>
+                    <div class="checkbox-group">
+                        <label data-tooltip="이미 다운로드한 이력이 있는 DB번호는 중복 발송 방지를 위해 추출 대상에서 제외합니다."
+                            style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                            <input type="checkbox" v-model="excludeDuplicate">
+                            중복 데이터 제외 저장
+                        </label>
+                    </div>
+                    <div class="checkbox-group">
+                        <label data-tooltip="휴대폰+주소가 같은 주문들을 한 그룹으로 묶어 판정합니다. 그룹 안에 필터 미대상이 1건이라도 있으면 그 주소는 이플렉스 발송건으로 올라가지 않고 필터 제외건으로 분류됩니다. (수령인 이름 분리 기능과는 별개)"
+                            style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                            <input type="checkbox" v-model="combineAddress">
+                            📮 주소지 기준 합배송 판정 (이플렉스 발송건 선별)
+                        </label>
+                    </div>
+                    <div class="checkbox-group">
+                        <label data-tooltip="같은 수령인 이름 + 같은 주소로 2건 이상 주문되면 두 번째 주문부터 이름 뒤에 _1, _2 를 붙여 구분합니다 (예: 홍길동 / 홍길동_1). 수량 분할 순번 (1)(2)와는 별개이며, 체크 해제 시 이름으로 주문을 구분하지 않습니다."
+                            style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                            <input type="checkbox" v-model="renameDuplicateRecipient">
+                            🔤 같은 수령인과 주소지로 주문시 수령인이름 변경 (합배송 분리용)
+                        </label>
+                    </div>
+                    <div class="checkbox-group">
+                        <label data-tooltip="같은 주소에 설정된 조합(예: son18050 + son10060)의 코드들이 함께 있으면 해당 코드 상품만 제외하고, 같은 주소의 다른 상품은 추출합니다."
+                            style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                            <input type="checkbox" v-model="excludeMergeable">
+                            📦 합배송가능건 제외
+                        </label>
+                    </div>
+
+                    <div v-if="excludeMergeable" style="margin-top: 0.75rem;">
+                        <small style="color: var(--text-dim);">제외 조합 (조합에 해당하는 코드의 상품만 제외되고, 같은 주소의 다른 상품은 추출됩니다 / 코드 x2 = 같은 코드 2건 이상)</small>
+                        <div class="filter-list" v-if="mergeExcludeCombos.length > 0"
+                            style="margin-top: 0.5rem; max-height: 100px; overflow-y: auto;">
+                            <div v-for="(combo, index) in mergeExcludeCombos" :key="index" class="filter-item">
+                                {{ combo.join(' + ') }}
+                                <button @click="removeCombo(index)">&times;</button>
+                            </div>
+                        </div>
+                        <div class="filter-input-group" style="margin-top: 0.5rem;">
+                            <input type="text" v-model="newComboInput" @keyup.enter="addCombo"
+                                placeholder="예: son18050 + son10060, son18050 x2">
+                            <button class="add-btn" @click="addCombo">조합 추가</button>
+                        </div>
+                    </div>
+
+                    <div class="filter-list" v-if="filterCodes.length > 0"
+                        style="margin-top: 1rem; max-height: 100px; overflow-y: auto;">
+                        <div v-for="(code, index) in filterCodes" :key="index" class="filter-item">
+                            {{ code }}
+                            <button @click="removeFilterCode(index)">&times;</button>
+                        </div>
+                    </div>
+
+                    <div class="filter-input-group" style="margin-top: 1rem;">
+                        <input type="text" v-model="newFilterCode" @keyup.enter="addFilterCode" placeholder="코드 추가">
+                        <button class="add-btn" @click="addFilterCode">추가</button>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 다운로드 전 미리보기 모달 -->
+        <div class="preview-overlay" v-if="previewData" @click.self="closePreview">
+            <div class="preview-modal">
+                <div class="preview-header">
+                    <h3>👀 {{ previewTitle }} ({{ previewData.length }}건)</h3>
+                    <button class="preview-close" @click="closePreview">&times;</button>
+                </div>
+                <div class="preview-table-wrap">
+                    <table class="preview-table">
+                        <thead>
+                            <tr>
+                                <th v-for="col in previewColumns" :key="col">{{ col }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="(row, index) in previewRows" :key="index">
+                                <td v-for="col in previewColumns" :key="col">{{ row[col] }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="preview-note" v-if="previewData.length > previewRows.length">
+                    총 {{ previewData.length }}건 중 {{ previewRows.length }}건만 표시 (다운로드에는 전체 포함)
+                </div>
+                <div class="preview-footer">
+                    <button class="btn btn-secondary preview-btn" @click="closePreview">닫기</button>
+                    <button class="btn preview-btn" @click="confirmPreviewDownload">⬇️ 다운로드</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <script>
+        const { createApp, ref } = Vue;
+
+        createApp({
+            setup() {
+                const file = ref(null);
+                const isDragging = ref(false);
+                const status = ref('');
+                const filterCodes = ref(['son18050', 'son180100', 'son18030', 'son10060']);
+                const newFilterCode = ref('');
+                const combineAddress = ref(true);
+                const excludeDuplicate = ref(true);
+                const useSplitRows = ref(true);
+                const packRemainders = ref(true);
+                const renameDuplicateRecipient = ref(true);
+                const excludeMergeable = ref(true);
+                const mergeExcludeCombos = ref([['son18050', 'son10060'], ['son18050', 'son18030']]);
+                const newComboInput = ref('');
+                const historyDB = ref(new Set());
+                const downloadLogs = ref([]);
+                const fileStats = ref(null);
+                const cloudFiles = ref([]);
+                const cloudFilesLoading = ref(false);
+                const showLeftMenu = ref(false);
+                const alertBadge = ref(0);
+                const previewBeforeDownload = ref(false);
+                const addToHistory = ref(false);
+                const previewData = ref(null);
+                const previewTitle = ref('');
+                const pendingDownload = ref(null);
+                const menuLinks = [
+                    { href: 'index.html', icon: '📦', label: '재고' },
+                    { href: '0stock.html', icon: '🚫', label: '품절' },
+                    { href: 'getstock.html', icon: '📥', label: '입고' },
+                    { href: 'outstock.html', icon: '📤', label: '출고' },
+                    { href: 'todolist.html', icon: '📚', label: '지식 라이브러리' },
+                    { href: 'ss_code_stock.html', icon: '🏪', label: '스마트스토어 재고변경' },
+                    { href: 'eFlex_convert.html', icon: '🔄', label: '이플렉스-셀로변환' },
+                    { href: 'eflex_import.html', icon: '📥', label: '이플렉스 입고' },
+                    { href: 'cs_todolist.html', icon: '📋', label: '해야할일' },
+                    { href: 'kanban.html', icon: '💬', label: 'CS처리' },
+                    { href: 'kakao_alert.html', icon: '🔔', label: '카카오 알림' }
+                ];
+
+                // ── 서버 동기화 (D1) ──
+                const API_HISTORY = '/api/eflex_convert_history';
+                const API_LOGS = '/api/eflex_convert_logs';
+                const API_SETTINGS = '/api/eflex_convert_settings';
+                const API_FILES = '/api/eflex_convert_files';
+
+                // 구 IndexedDB 로컬 데이터를 서버로 마이그레이션 (서버가 비어있을 때만)
+                const migrateLocalData = async (serverEmpty) => {
+                    if (!serverEmpty) return;
+                    try {
+                        const db = await new Promise((resolve, reject) => {
+                            const request = indexedDB.open('CheckEflexDB', 2);
+                            request.onsuccess = (e) => resolve(e.target.result);
+                            request.onerror = (e) => reject(e.target.error);
+                        });
+                        const tx = db.transaction(['history', 'settings', 'logs'], 'readonly');
+                        const read = (store, key) => new Promise((resolve) => {
+                            const req = tx.objectStore(store).get(key);
+                            req.onsuccess = () => resolve(req.result);
+                            req.onerror = () => resolve(undefined);
+                        });
+
+                        const localHistory = (await read('history', 'dbNumbers')) || [];
+                        const localFilterCodes = await read('settings', 'filterCodes');
+                        const localCombos = await read('settings', 'mergeExcludeCombos');
+                        const localLogs = (await read('logs', 'history')) || [];
+
+                        let migrated = false;
+                        if (localHistory.length > 0) {
+                            await fetch(API_HISTORY, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ numbers: localHistory })
+                            });
+                            migrated = true;
+                        }
+                        if ((localFilterCodes && localFilterCodes.length) || (localCombos && localCombos.length)) {
+                            await fetch(API_SETTINGS, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    key: 'main',
+                                    value: {
+                                        filterCodes: localFilterCodes || [],
+                                        mergeExcludeCombos: localCombos || []
+                                    }
+                                })
+                            });
+                            migrated = true;
+                        }
+                        for (const log of localLogs) {
+                            await fetch(API_LOGS, {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(log)
+                            });
+                            migrated = true;
+                        }
+
+                        if (migrated) {
+                            indexedDB.deleteDatabase('CheckEflexDB');
+                        }
+                    } catch (err) {
+                        console.log('로컬 마이그레이션 건너뜀:', err);
+                    }
+                };
+
+                const loadPersistentData = async () => {
+                    try {
+                        // 설정
+                        const sRes = await fetch(API_SETTINGS + '?key=main', { cache: 'no-store' });
+                        const sData = await sRes.json();
+                        if (sData.success && sData.data) {
+                            if (Array.isArray(sData.data.filterCodes)) filterCodes.value = sData.data.filterCodes;
+                            if (Array.isArray(sData.data.mergeExcludeCombos)) mergeExcludeCombos.value = sData.data.mergeExcludeCombos;
+                        }
+
+                        // 발송 이력
+                        const hRes = await fetch(API_HISTORY, { cache: 'no-store' });
+                        const hData = await hRes.json();
+                        const serverHistory = hData.success && Array.isArray(hData.data) ? hData.data : [];
+                        historyDB.value = new Set(serverHistory);
+
+                        // 다운로드/인쇄 기록
+                        const lRes = await fetch(API_LOGS, { cache: 'no-store' });
+                        const lData = await lRes.json();
+                        downloadLogs.value = lData.success && Array.isArray(lData.data) ? lData.data : [];
+
+                        // 구 로컬 데이터가 있고 서버가 비어있으면 마이그레이션
+                        if (serverHistory.length === 0 && downloadLogs.value.length === 0) {
+                            await migrateLocalData(true);
+                            if (historyDB.value.size === 0) {
+                                const h2 = await fetch(API_HISTORY, { cache: 'no-store' });
+                                const h2Data = await h2.json();
+                                if (h2Data.success) historyDB.value = new Set(h2Data.data || []);
+                            }
+                            const l2 = await fetch(API_LOGS, { cache: 'no-store' });
+                            const l2Data = await l2.json();
+                            if (l2Data.success) downloadLogs.value = l2Data.data || [];
+                        }
+                    } catch (err) {
+                        console.error('데이터 로드 실패:', err);
+                        status.value = '⚠️ 서버 데이터 로드 실패 (기본 설정으로 시작합니다)';
+                    }
+                };
+
+                const saveSettings = async () => {
+                    try {
+                        await fetch(API_SETTINGS, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                key: 'main',
+                                value: {
+                                    filterCodes: [...filterCodes.value],
+                                    mergeExcludeCombos: mergeExcludeCombos.value.map(c => [...c])
+                                }
+                            })
+                        });
+                    } catch (err) {
+                        console.error('설정 저장 실패:', err);
+                    }
+                };
+
+                const saveToHistory = async (newNumbers) => {
+                    if (newNumbers.length === 0) return;
+                    newNumbers.forEach(num => historyDB.value.add(num.toString()));
+                    try {
+                        await fetch(API_HISTORY, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ numbers: newNumbers })
+                        });
+                    } catch (err) {
+                        console.error('이력 저장 실패:', err);
+                    }
+                };
+
+                const addDownloadLog = async (data, filename) => {
+                    const now = new Date();
+                    const timeStr = `(${now.getFullYear()}년${(now.getMonth() + 1)}월${now.getDate()}일 ${now.getHours()}시${now.getMinutes()}분${now.getSeconds()}초)`;
+
+                    // 수령인 수 계산 (전화번호+주소 기준)
+                    const uniqueSet = new Set();
+                    data.forEach(row => {
+                        let name = (row['받는사람명'] || row['받는사람'] || '').toString();
+                        // 이름 뒤의 (순번) 제거: (0), (1), (2)... 등을 제거하여 동일인으로 인식하게 함
+                        const cleanName = name.replace(/(\(\d+\)|\[\d+\])$/, '');
+                        const key = `${cleanName}_${row['받는사람 주소'] || row['주소']}_${row['받는사람 전화번호'] || row['휴대폰']}`;
+                        uniqueSet.add(key);
+                    });
+
+                    const logEntry = {
+                        time: timeStr,
+                        filename: filename,
+                        unique: uniqueSet.size,
+                        invoices: data.length,
+                        total: fileStats.value ? fileStats.value.total : 0
+                    };
+
+                    downloadLogs.value.push(logEntry);
+
+                    try {
+                        await fetch(API_LOGS, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(logEntry)
+                        });
+                    } catch (err) {
+                        console.error('로그 저장 실패:', err);
+                    }
+                };
+
+                // ── R2 파일 보관 (원본 / 변환) ──
+                const loadCloudFiles = async () => {
+                    cloudFilesLoading.value = true;
+                    try {
+                        const res = await fetch(API_FILES, { cache: 'no-store' });
+                        const data = await res.json();
+                        cloudFiles.value = data.success && Array.isArray(data.data) ? data.data : [];
+                    } catch (err) {
+                        console.error('R2 파일 목록 로드 실패:', err);
+                    } finally {
+                        cloudFilesLoading.value = false;
+                    }
+                };
+
+                const archiveFile = async (kind, name, blob) => {
+                    try {
+                        const form = new FormData();
+                        form.append('kind', kind);
+                        form.append('name', name);
+                        form.append('file', blob, name);
+                        const res = await fetch(API_FILES, { method: 'POST', body: form });
+                        const data = await res.json();
+                        if (!data.success) throw new Error(data.message || '업로드 실패');
+                        await loadCloudFiles();
+                        return true;
+                    } catch (err) {
+                        console.error('R2 저장 실패:', err);
+                        status.value = `⚠️ R2 저장 실패: ${err.message || err}`;
+                        return false;
+                    }
+                };
+
+                const clearLogs = async () => {
+                    if (!confirm('다운로드 이력을 모두 삭제하시겠습니까?')) return;
+                    downloadLogs.value = [];
+                    try {
+                        await fetch(API_LOGS, { method: 'DELETE' });
+                    } catch (err) {
+                        console.error(err);
+                    }
+                };
+
+                const clearHistory = async () => {
+                    if (!confirm('저장된 모든 발송 이력을 삭제하시겠습니까?')) return;
+                    historyDB.value = new Set();
+                    status.value = '🗑️ 모든 이력이 삭제되었습니다.';
+                    try {
+                        await fetch(API_HISTORY, { method: 'DELETE' });
+                    } catch (err) {
+                        console.error(err);
+                    }
+                };
+
+
+
+                const addFilterCode = () => {
+                    const code = newFilterCode.value.trim().replace(/\s+/g, '');
+                    if (code && !filterCodes.value.includes(code)) {
+                        filterCodes.value.push(code);
+                        newFilterCode.value = '';
+                        saveSettings();
+                    }
+                };
+
+                const removeFilterCode = (index) => {
+                    filterCodes.value.splice(index, 1);
+                    saveSettings();
+                };
+
+                // 조건 토큰 파싱: "son18050" 또는 "son18050 x2" → 정규화된 문자열 반환, 실패 시 null
+                const parseCondition = (token) => {
+                    const t = token.trim().replace(/\s+/g, ' ').toLowerCase();
+                    const m = t.match(/^(.+?)\s*[x×*]\s*(\d+)$/);
+                    if (m) {
+                        const count = parseInt(m[2]);
+                        if (isNaN(count) || count < 2) return null;
+                        return `${m[1].trim().replace(/\s+/g, '')} x${count}`;
+                    }
+                    const code = t.replace(/\s+/g, '');
+                    return code ? code : null;
+                };
+
+                const addCombo = () => {
+                    const tokens = newComboInput.value.split(/[+,]/).map(s => s.trim()).filter(Boolean);
+                    const conditions = [];
+                    for (const token of tokens) {
+                        const parsed = parseCondition(token);
+                        if (!parsed) {
+                            status.value = '⚠️ 조합은 "코드" 또는 "코드 x2" 형태로 입력하세요. (예: son18050 x2 + son10060)';
+                            return;
+                        }
+                        conditions.push(parsed);
+                    }
+                    const unique = [...new Set(conditions)];
+                    // 수량 조건이 없는 순수 코드만으로는 2개 이상이어야 유효
+                    const onlyPlainCodes = unique.every(c => !/\s+x\d+$/.test(c));
+                    if (unique.length === 0 || (unique.length < 2 && onlyPlainCodes)) {
+                        status.value = '⚠️ 조합은 2개 이상의 코드, 또는 수량 조건(예: son18050 x2)이어야 합니다.';
+                        return;
+                    }
+                    const exists = mergeExcludeCombos.value.some(c =>
+                        c.length === unique.length && c.every(cond => unique.includes(cond))
+                    );
+                    if (exists) return;
+                    mergeExcludeCombos.value.push(unique);
+                    newComboInput.value = '';
+                    saveSettings();
+                };
+
+                const removeCombo = (index) => {
+                    mergeExcludeCombos.value.splice(index, 1);
+                    saveSettings();
+                };
+
+                // 같은 주소 그룹에 설정된 조합의 조건이 모두 충족되면 해당 코드 집합 반환 (없으면 빈 Set)
+                // 조건: "son18050" = 1건 이상, "son18050 x2" = 2건 이상
+                const groupMatchedComboCodes = (group) => {
+                    const codeCount = {};
+                    group.forEach(row => {
+                        const code = (row['관리코드'] || '').toString().replace(/\s+/g, '').toLowerCase();
+                        codeCount[code] = (codeCount[code] || 0) + 1;
+                    });
+                    const conditionCode = (cond) => {
+                        const m = cond.match(/^(.+?)\s+x(\d+)$/);
+                        return m ? m[1] : cond;
+                    };
+                    const conditionMet = (cond) => {
+                        const m = cond.match(/^(.+?)\s+x(\d+)$/);
+                        if (m) return (codeCount[m[1]] || 0) >= parseInt(m[2]);
+                        return (codeCount[cond] || 0) >= 1;
+                    };
+                    const excluded = new Set();
+                    mergeExcludeCombos.value.forEach(combo => {
+                        if (combo.every(conditionMet)) {
+                            combo.forEach(cond => excluded.add(conditionCode(cond)));
+                        }
+                    });
+                    return excluded;
+                };
+
+                const handleFileSelect = async (event) => {
+                    const selectedFile = event.target.files[0];
+                    if (selectedFile) {
+                        file.value = selectedFile;
+                        status.value = '파일 분석 중...';
+                        try {
+                            const jsonData = await readExcel(selectedFile);
+                            calculateStats(jsonData);
+                            status.value = '파일이 선택되었습니다.';
+                            archiveFile('original', selectedFile.name, selectedFile);
+                        } catch (err) {
+                            console.error(err);
+                            status.value = '❌ 파일 분석 실패';
+                        }
+                    }
+                };
+
+                const handleDrop = async (event) => {
+                    isDragging.value = false;
+                    const droppedFile = event.dataTransfer.files[0];
+                    if (droppedFile && (droppedFile.name.endsWith('.xlsx') || droppedFile.name.endsWith('.xls'))) {
+                        file.value = droppedFile;
+                        status.value = '파일 분석 중...';
+                        try {
+                            const jsonData = await readExcel(droppedFile);
+                            calculateStats(jsonData);
+                            status.value = '파일이 업로드되었습니다.';
+                            archiveFile('original', droppedFile.name, droppedFile);
+                        } catch (err) {
+                            console.error(err);
+                            status.value = '❌ 파일 분석 실패';
+                        }
+                    } else {
+                        alert('엑셀 파일(.xlsx, .xls)만 업로드 가능합니다.');
+                    }
+                };
+
+                const calculateStats = (data) => {
+                    const total = data.length;
+                    const uniqueSet = new Set();
+                    data.forEach(row => {
+                        let name = (row['받는사람'] || '').toString().trim();
+                        // 이름 뒤의 (순번) 제거 로직 동일하게 적용
+                        const cleanName = name.replace(/(\(\d+\)|\[\d+\])$/, '');
+                        const key = `${cleanName}_${row['주소']}_${row['휴대폰']}`;
+                        uniqueSet.add(key);
+                    });
+                    fileStats.value = {
+                        total: total,
+                        unique: uniqueSet.size
+                    };
+                };
+
+                const readExcel = (file) => {
+                    return new Promise((resolve, reject) => {
+                        const reader = new FileReader();
+                        reader.onload = (e) => {
+                            const data = new Uint8Array(e.target.result);
+                            const workbook = XLSX.read(data, { type: 'array' });
+                            const firstSheetName = workbook.SheetNames[0];
+                            const worksheet = workbook.Sheets[firstSheetName];
+                            const rawData = XLSX.utils.sheet_to_json(worksheet);
+                            
+                            // 데이터 정제 로직 (주소 관련 필드 제어문자 및 중복 공백 제거)
+                            const cleanedData = rawData.map(row => {
+                                const newRow = { ...row };
+                                ['주소', '받는사람 주소'].forEach(key => {
+                                    if (typeof newRow[key] === 'string') {
+                                        newRow[key] = newRow[key].trim()
+                                            .replace(/[\x00-\x1F\x7F-\x9F]/g, "") // CLEAN 역할
+                                            .replace(/\s+/g, " "); // 중복 공백 제거
+                                    }
+                                });
+                                return newRow;
+                            });
+                            
+                            resolve(cleanedData);
+                        };
+                        reader.onerror = reject;
+                        reader.readAsArrayBuffer(file);
+                    });
+                };
+
+
+
+                const splitUnits = {
+                    'son180': 100,
+                    'son100': 180,
+                    'son50': 300,
+                    'sonb400': 40,
+                    'sons50': 360,
+                    'sons70': 250,
+                    'son25': 250,
+                    'sonf40': 360,
+                    'sonf80': 200,
+                    'sonf120': 140
+                };
+                // 박스단위(분할 대상) 상품코드 집합 — 상품명의 ": 낱개N매" 제거 조건에 사용
+                const boxUnitCodes = new Set([...Object.keys(splitUnits), 'son18050', 'son180100']);
+
+                // 박스 분할/박스단위로 등록된 관리코드인지 판정 (미등록 코드는 묶음배송 → 순번 미부여)
+                const isRegisteredManagementCode = (row) => {
+                    const code = ((row['관리코드'] || '').toString().trim().split(/\s+/)[0] || '').toLowerCase();
+                    return !!code && boxUnitCodes.has(code);
+                };
+
+                const splitDataIfNeeded = (data) => {
+                    if (!useSplitRows.value) return data;
+
+                    // 먼저 수령인별로 최종적으로 몇 개의 행이 생성될지 계산 (순번 부여 여부 결정용)
+                    const personAnalysis = {};
+                    data.forEach(row => {
+                        const personKey = `${originalRecipientName((row['받는사람'] || '').toString(), row['주소'])}_${row['주소']}_${row['휴대폰']}`;
+                        if (!personAnalysis[personKey]) personAnalysis[personKey] = { totalRows: 0 };
+
+                        const managementCode = (row['관리코드'] || '').toString().trim();
+                        const parts = managementCode.split(/\s+/);
+                        if (parts.length >= 2) {
+                            const productCode = parts[0];
+                            const qty = parseInt(parts[1]);
+                            const unit = splitUnits[productCode.toLowerCase()];
+                            if (unit && !isNaN(qty) && qty >= unit) {
+                                const fullUnits = Math.floor(qty / unit);
+                                const remainder = qty % unit;
+                                personAnalysis[personKey].totalRows += fullUnits + (remainder > 0 ? 1 : 0);
+                            } else {
+                                personAnalysis[personKey].totalRows += 1;
+                            }
+                        } else {
+                            personAnalysis[personKey].totalRows += 1;
+                        }
+                    });
+
+                    const newRows = [];
+                    const sequenceMap = {};
+
+                    data.forEach(row => {
+                        const personKey = `${originalRecipientName((row['받는사람'] || '').toString(), row['주소'])}_${row['주소']}_${row['휴대폰']}`;
+                        if (!sequenceMap[personKey]) sequenceMap[personKey] = 1;
+
+                        const isMultiRow = personAnalysis[personKey].totalRows > 1;
+
+                        const managementCode = (row['관리코드'] || '').toString().trim();
+                        const parts = managementCode.split(/\s+/);
+
+                        if (parts.length >= 2) {
+                            const productCode = parts[0];
+                            const qty = parseInt(parts[1]);
+                            const unit = splitUnits[productCode.toLowerCase()];
+
+                            if (unit && !isNaN(qty) && qty >= unit) {
+                                let remaining = qty;
+                                let splitIdx = 0;
+                                while (remaining >= unit) {
+                                    const newRow = JSON.parse(JSON.stringify(row));
+                                    const currentQty = unit;
+                                    newRow['관리코드'] = `${productCode} ${currentQty}`;
+                                    let pName = (newRow['상품명'] || '').toString();
+                                    newRow['상품명'] = pName.replace(/(\d+)\s*(EA|매)/gi, (match, p1, p2) => currentQty + p2);
+
+                                    // DB번호에 순번 추가 (-1, -2, ...)
+                                    if (splitIdx > 0) {
+                                        newRow['DB번호'] = `${row['DB번호']}-${splitIdx}`;
+                                    }
+                                    splitIdx++;
+
+                                    const recipient = (newRow['받는사람'] || '').toString();
+                                    // 여러 건일 때만 순번 부여
+                                    newRow['받는사람'] = isMultiRow ? `${recipient}[${sequenceMap[personKey]++}]` : recipient;
+
+                                    newRows.push(newRow);
+                                    remaining -= unit;
+                                }
+
+                                if (remaining > 0) {
+                                    const newRow = JSON.parse(JSON.stringify(row));
+                                    const currentQty = remaining;
+                                    newRow['관리코드'] = `${productCode} ${currentQty}`;
+                                    let pName = (newRow['상품명'] || '').toString();
+                                    newRow['상품명'] = pName.replace(/(\d+)\s*(EA|매)/gi, (match, p1, p2) => currentQty + p2);
+
+                                    // DB번호에 순번 추가
+                                    if (splitIdx > 0) {
+                                        newRow['DB번호'] = `${row['DB번호']}-${splitIdx}`;
+                                    }
+
+                                    const recipient = (newRow['받는사람'] || '').toString();
+                                    // 여러 건일 때만 순번 부여 (짜투리는 0)
+                                    newRow['받는사람'] = isMultiRow ? `${recipient}[0]` : recipient;
+
+                                    newRows.push(newRow);
+                                }
+                            }
+                            else {
+                                const newRow = JSON.parse(JSON.stringify(row));
+                                if (!isNaN(qty)) {
+                                    let pName = (newRow['상품명'] || '').toString();
+                                    newRow['상품명'] = pName.replace(/(\d+)\s*(EA|매)/gi, (match, p1, p2) => qty + p2);
+                                }
+                                const recipient = (newRow['받는사람'] || '').toString();
+                                // 미등록 관리코드는 같은 주문(DB)이면 묶음배송 → 순번 없이 이름만
+                                newRow['받는사람'] = (isMultiRow && isRegisteredManagementCode(newRow)) ? `${recipient}[0]` : recipient;
+                                newRows.push(newRow);
+                            }
+                        } else {
+                            const newRow = JSON.parse(JSON.stringify(row));
+                            const recipient = (newRow['받는사람'] || '').toString();
+                            newRow['받는사람'] = (isMultiRow && isRegisteredManagementCode(newRow)) ? `${recipient}[0]` : recipient;
+                            newRows.push(newRow);
+                        }
+                    });
+                    return newRows;
+                };
+
+                // DB번호 중복 정리: 같은 DB번호가 2건 이상이면 1번째는 그대로,
+                // 2번째부터 _1, _2, _3 ... 순번 부여 (수량 분할과 무관하게 적용)
+                const dedupeDbNumbers = (rows) => {
+                    const seen = new Map(); // DB번호 -> 등장 횟수
+                    rows.forEach(row => {
+                        const dbNum = (row['DB번호'] || '').toString().trim();
+                        if (!dbNum) return;
+
+                        const count = seen.get(dbNum) || 0;
+                        seen.set(dbNum, count + 1);
+                        if (count === 0) return; // 첫 번째 건은 원본 그대로
+
+                        // 2번째 건부터 _1, _2 ... (이미 존재하는 번호와 겹치지 않을 때까지)
+                        let idx = count;
+                        let candidate = `${dbNum}_${idx}`;
+                        while (seen.has(candidate)) {
+                            idx++;
+                            candidate = `${dbNum}_${idx}`;
+                        }
+                        row['DB번호'] = candidate;
+                        seen.set(candidate, 1);
+                    });
+                    return rows;
+                };
+
+                // ── 수령인 이름 분리: 같은 수령인+주소로 여러 주문(DB번호)이 걸치면 이름_1, 이름_2 ... 부여 ──
+                // (분할 순번 (1),(2) 보다 먼저 실행되어야 이름_1(1), 이름_1(2) 처럼 분류됨)
+                // 분리된 이름 → 원본 이름 매핑 (합포장 판정용. 행에는 저장하지 않음)
+                let renamedToOriginal = new Map();
+
+                const originalRecipientName = (name, addr) => {
+                    const mapped = renamedToOriginal.get(name + '\u0000' + addr);
+                    return mapped !== undefined ? mapped : name;
+                };
+
+                const disambiguateRecipients = (rows) => {
+                    renamedToOriginal = new Map(); // 실행마다 초기화
+                    if (!renameDuplicateRecipient.value) return rows;
+
+                    const rowName = (row) => (row['받는사람'] || '').toString().trim();
+                    const rowKey = (row) => rowName(row) + '\u0000' + (row['주소'] || '').toString().trim();
+
+                    // 같은 수령인+주소별 등장 DB번호 목록 (파일 내 최초 등장 순)
+                    const keyDbs = new Map();
+                    rows.forEach(row => {
+                        const name = rowName(row);
+                        if (!name) return;
+                        const key = rowKey(row);
+                        if (!keyDbs.has(key)) keyDbs.set(key, new Map());
+                        keyDbs.get(key).set(String(row['DB번호'] || ''), true);
+                    });
+
+                    // 주문이 2건 이상인 조합만 분리 대상
+                    const suffixByKey = new Map();
+                    keyDbs.forEach((dbs, key) => {
+                        if (dbs.size < 2) return;
+                        let idx = 0;
+                        dbs.forEach((_, db) => {
+                            suffixByKey.set(key + '\u0000' + db, idx === 0 ? '' : '_' + idx);
+                            idx++;
+                        });
+                    });
+                    if (suffixByKey.size === 0) return rows;
+
+                    rows.forEach(row => {
+                        const name = rowName(row);
+                        if (!name) return;
+                        const suffix = suffixByKey.get(rowKey(row) + '\u0000' + String(row['DB번호'] || ''));
+                        if (!suffix) return;
+                        const addr = (row['주소'] || '').toString().trim();
+                        renamedToOriginal.set((name + suffix) + '\u0000' + addr, name);
+                        row['받는사람'] = name + suffix;
+                    });
+                    return rows;
+                };
+
+                // ── 합포장: 분할 후 남은 잔여 수량을 같은 수령인·같은 품목끼리 모아 재패킹 ──
+                const stripRecipientSuffix = (name) => String(name || '').replace(/(\(\d+\)|\[\d+\])$/, '');
+
+                const packItemBaseName = (row) => {
+                    const name = (row['상품명'] || '').toString();
+                    const option = (row['옵션'] || '').toString();
+                    // 수량 표기(예: 600EA)만 제거해 같은 상품끼리 묶도록 함
+                    return `${name.replace(/\d+\s*(EA|매)/gi, '').trim()}__${option}`;
+                };
+
+                // 수령인 이름 순번 재부여 (정량 박스=(1),(2)... / 잔여=(0)) — 합포장 후 갱신
+                const renumberRecipients = (rows) => {
+                    const persons = new Map();
+                    rows.forEach((row, idx) => {
+                        const key = `${originalRecipientName(stripRecipientSuffix(row['받는사람']), row['주소'])}_${row['주소']}_${row['휴대폰']}`;
+                        if (!persons.has(key)) persons.set(key, []);
+                        persons.get(key).push(idx);
+                    });
+
+                    persons.forEach(idxList => {
+                        if (idxList.length === 1) {
+                            const row = rows[idxList[0]];
+                            row['받는사람'] = stripRecipientSuffix(row['받는사람']);
+                            return;
+                        }
+                        let seq = 1;
+                        idxList.forEach(idx => {
+                            const row = rows[idx];
+                            const base = stripRecipientSuffix(row['받는사람']);
+                            const parts = (row['관리코드'] || '').toString().trim().split(/\s+/);
+                            const qty = parseInt(parts[1], 10);
+                            const unit = splitUnits[(parts[0] || '').toLowerCase()];
+                            // 미등록 관리코드는 같은 주문(DB)이면 묶음배송 → 순번 없이 이름만, 번호 소비도 하지 않음
+                            if (!isRegisteredManagementCode(row)) {
+                                row['받는사람'] = base;
+                                return;
+                            }
+                            row['받는사람'] = (unit && qty === unit) ? `${base}[${seq++}]` : `${base}[0]`;
+                        });
+                    });
+                    return rows;
+                };
+
+                const packRemainderRows = (rows) => {
+                    if (!useSplitRows.value || !packRemainders.value) return rows;
+
+                    // 잔여 행(1박스 미만)을 수령인 + 품목별로 모음
+                    const groups = new Map();
+                    rows.forEach(row => {
+                        const parts = (row['관리코드'] || '').toString().trim().split(/\s+/);
+                        if (parts.length < 2) return;
+                        const qty = parseInt(parts[1], 10);
+                        const unit = splitUnits[(parts[0] || '').toLowerCase()];
+                        if (!unit || isNaN(qty) || qty <= 0 || qty >= unit) return;
+
+                        // 원본 이름 기준으로 키를 만들어 이름 분리(_1)가 합포장을 갈라놓지 않도록 함
+                        // (원본 이름이 다르면 합치지 않음 — 주소·품목이 같아도)
+                        const key = [
+                            originalRecipientName(stripRecipientSuffix(row['받는사람']), row['주소']),
+                            row['주소'], row['휴대폰'],
+                            (parts[0] || '').toLowerCase(), packItemBaseName(row)
+                        ].join('__');
+                        if (!groups.has(key)) groups.set(key, { unit, items: [] });
+                        groups.get(key).items.push({ row, qty });
+                    });
+
+                    let changed = false;
+                    const removeSet = new Set();
+
+                    groups.forEach(group => {
+                        const items = group.items;
+                        if (items.length < 2) return; // 합칠 대상이 1건뿐이면 불필요
+
+                        const total = items.reduce((sum, it) => sum + it.qty, 0);
+                        const fullBoxes = Math.floor(total / group.unit);
+                        const remainder = total % group.unit;
+                        const needed = fullBoxes + (remainder > 0 ? 1 : 0);
+
+                        items.forEach((it, i) => {
+                            if (i >= needed) {
+                                removeSet.add(it.row); // 남는 행 제거 (원본 DB번호는 발송 이력에 저장된 상태)
+                                changed = true;
+                                return;
+                            }
+                            const targetQty = i < fullBoxes ? group.unit : remainder;
+                            if (targetQty === it.qty) return;
+                            changed = true;
+                            const parts = (it.row['관리코드'] || '').toString().trim().split(/\s+/);
+                            it.row['관리코드'] = `${parts[0]} ${targetQty}`;
+                            const pName = (it.row['상품명'] || '').toString();
+                            it.row['상품명'] = pName.replace(/(\d+)\s*(EA|매)/gi, (m, p1, p2) => targetQty + p2);
+                        });
+                    });
+
+                    if (!changed) return rows;
+                    return renumberRecipients(rows.filter(row => !removeSet.has(row)));
+                };
+
+                // eFlex 발송 대상 선별: 필터 통과 + 합배송 조합 제외 반영 (변환/추출 공용)
+                const selectEflexCandidates = (jsonData) => {
+                    let candidates = [];
+                    if (filterCodes.value.length > 0) {
+                        if (combineAddress.value) {
+                            const groups = {};
+                            jsonData.forEach(row => {
+                                const key = `${row['휴대폰']}_${row['주소']}`;
+                                if (!groups[key]) groups[key] = [];
+                                groups[key].push(row);
+                            });
+
+                            Object.values(groups).forEach(group => {
+                                const allMatch = group.every(row => {
+                                    const cleanedCode = (row['관리코드'] || '').toString().replace(/\s+/g, '');
+                                    return filterCodes.value.includes(cleanedCode);
+                                });
+
+                                if (allMatch) {
+                                    if (excludeMergeable.value) {
+                                        // 조합에 포함된 코드의 행만 제외, 나머지는 추출
+                                        const excludedCodes = groupMatchedComboCodes(group);
+                                        if (excludedCodes.size > 0) {
+                                            candidates.push(...group.filter(row => {
+                                                const cleanedCode = (row['관리코드'] || '').toString().replace(/\s+/g, '').toLowerCase();
+                                                return !excludedCodes.has(cleanedCode);
+                                            }));
+                                            return;
+                                        }
+                                    }
+                                    candidates.push(...group);
+                                }
+                            });
+                        } else {
+                            if (excludeMergeable.value) {
+                                const groups = {};
+                                jsonData.forEach(row => {
+                                    const key = `${row['휴대폰']}_${row['주소']}`;
+                                    if (!groups[key]) groups[key] = [];
+                                    groups[key].push(row);
+                                });
+                                Object.values(groups).forEach(group => {
+                                    const excludedCodes = groupMatchedComboCodes(group);
+                                    group.forEach(row => {
+                                        const cleanedCode = (row['관리코드'] || '').toString().replace(/\s+/g, '');
+                                        const inCombo = excludedCodes.has(cleanedCode.toLowerCase());
+                                        if (filterCodes.value.includes(cleanedCode) && !inCombo) {
+                                            candidates.push(row);
+                                        }
+                                    });
+                                });
+                            } else {
+                                candidates = jsonData.filter(row => {
+                                    const cleanedCode = (row['관리코드'] || '').toString().replace(/\s+/g, '');
+                                    return filterCodes.value.includes(cleanedCode);
+                                });
+                            }
+                        }
+                    } else {
+                        candidates = jsonData;
+                    }
+                    return candidates;
+                };
+
+                const convertToEflex = async () => {
+                    if (!file.value) return;
+                    try {
+                        status.value = 'eFlex 양식으로 변환 중...';
+                        let jsonData = await readExcel(file.value);
+
+                        // [추가] 받는사람 이름 전처리: 0 또는 1글자일 경우 점(.) 추가
+                        jsonData.forEach(row => {
+                            const name = (row['받는사람'] || '').toString().trim();
+                            if (name.length < 2) {
+                                row['받는사람'] = name + '.';
+                            }
+                        });
+
+                        // 박스단위 상품코드 제품: 상품명의 ": 낱개N매" 제거
+                        jsonData.forEach(row => {
+                            const code = ((row['관리코드'] || '').toString().trim().split(/\s+/)[0] || '').toLowerCase();
+                            if (!boxUnitCodes.has(code)) return;
+                            const pname = (row['상품명'] || '').toString();
+                            row['상품명'] = pname.replace(/:\s*낱개\s*\d+\s*매/g, '').trim();
+                        });
+
+                        // 같은 이름이 여러 주문(DB번호)에 겹치면 이름_1, 이름_2 ... 로 분리 (분할 순번 전 처리)
+                        jsonData = disambiguateRecipients(jsonData);
+
+                        // 1. 배송 분할 로직 사전 적용
+                        jsonData = splitDataIfNeeded(jsonData);
+
+                        const now = new Date();
+                        const formattedTime = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}:${now.getSeconds().toString().padStart(2, '0')}`;
+
+                        // 1. 필터링 로직 (품목코드 및 주소 그룹화) - 중복 체크 전
+                        const candidates = selectEflexCandidates(jsonData);
+
+                        // 2. 기발송(중복) 데이터 제외 - 필터링된 결과 중에서만 체크
+                        let duplicateCount = 0;
+                        let filteredData = candidates;
+                        if (excludeDuplicate.value && historyDB.value.size > 0) {
+                            filteredData = candidates.filter(row => {
+                                const dbNum = (row['DB번호'] || '').toString();
+                                if (historyDB.value.has(dbNum)) {
+                                    duplicateCount++;
+                                    return false;
+                                }
+                                return true;
+                            });
+                        }
+
+                        if (filteredData.length === 0) {
+                            status.value = duplicateCount > 0
+                                ? `⚠️ eFlex 대상 ${candidates.length}건 중 ${duplicateCount}건이 이미 발송되어 남은 데이터가 없습니다.`
+                                : '⚠️ 필터와 일치하는 데이터가 없습니다.';
+                            return;
+                        }
+
+                        // 이력 저장용 원본 DB번호 (합포장·중복 정리 전) & 합포장 → DB번호 중복 정리
+                        const historyNumbers = filteredData.map(row => (row['DB번호'] || '').toString()).filter(id => id);
+                        filteredData = packRemainderRows(filteredData);
+                        dedupeDbNumbers(filteredData);
+
+                        const transformedData = filteredData.map(row => {
+                            // Extract date from "집하예정일" (e.g., 20260113-667552)
+                            const dateStr = row['집하예정일'] ? row['집하예정일'].split('-')[0] : '';
+                            const formattedDate = dateStr.length === 8
+                                ? `${dateStr.slice(0, 4)}-${dateStr.slice(4, 6)}-${dateStr.slice(6, 8)}`
+                                : dateStr;
+
+                            // Clean product name
+                            let productName = row['상품명'] || '';
+                            productName = productName.replace(/☞/g, '').replace(/EA/g, '매');
+
+                            // Clean order number (참조)
+                            let orderRef = row['주문번호'] || '';
+                            if (orderRef.startsWith('#')) orderRef = orderRef.substring(1);
+
+                            return {
+                                'F/C': 'SS001',
+                                '주문유형': '7',
+                                '배송처': '17',
+                                '고객ID': '90016761',
+                                '판매채널': '',
+                                '묶음배송번호': row['DB번호'] || '',
+                                '품목코드': (row['관리코드'] || '').toString().replace(/\s+/g, ''),
+                                '품목명': productName,
+                                '옵션': '',
+                                '가격': '',
+                                '품목수량': row['수량'] || 0,
+                                '주문자': '', // 정보 없음
+                                '받는사람명': row['받는사람'] || '',
+                                '주문자 전화번호': (String(row['전화번호'] || '').trim().length <= 8) ? '' : (row['전화번호'] || ''),
+                                '받는사람 전화번호': row['휴대폰'] || '',
+                                '받는사람 우편번호': row['우편번호'] || '',
+                                '받는사람 주소': row['주소'] || '',
+                                '배송메세지': row['배송메세지'] || '',
+                                '주문일자': formattedDate,
+                                '상품주문번호': '',
+                                '주문번호(참조)': orderRef,
+                                '주문중개채널(상세)': '',
+                                '박스구분': '1',
+                                '상세배송유형': '01',
+                                '새벽배송 SMS 전송': '',
+                                '새벽배송 현관비밀번호': '',
+                                '위험물 구분': '',
+                                '주문중개채널': 'SELF',
+                                'API 연동용 판매자ID': '',
+                                '주문시간': formattedTime,
+                                '비고': '',
+                                '사유코드': '',
+                                '상세사유': ''
+                            };
+                        });
+
+                        const today = new Date();
+                        const dateStrFilename = `${today.getFullYear()}${(today.getMonth() + 1).toString().padStart(2, '0')}${today.getDate().toString().padStart(2, '0')}_${today.getHours().toString().padStart(2, '0')}${today.getMinutes().toString().padStart(2, '0')}`;
+                        const finalFileName = `eFlex용_${dateStrFilename}.xlsx`;
+
+                        const note = duplicateCount > 0 ? ` (기발송 ${duplicateCount}건 제외)` : '';
+                        if (previewBeforeDownload.value) {
+                            openPreview(
+                                transformedData,
+                                `eFlex 양식 변환 미리보기${note}`,
+                                finalFileName,
+                                historyNumbers,
+                                `🎉 eFlex 양식 ${transformedData.length}건 변환 성공!${note}`
+                            );
+                            return;
+                        }
+
+                        downloadAndArchiveExcel(transformedData, finalFileName);
+                        await addDownloadLog(transformedData, finalFileName);
+
+                        // 3. 성공 후 이력 저장
+                        if (excludeDuplicate.value && addToHistory.value) {
+                            await saveToHistory(historyNumbers);
+                        }
+
+                        status.value = `🎉 eFlex 양식 ${transformedData.length}건 변환 성공!${note}`;
+                    } catch (error) {
+                        console.error(error);
+                        status.value = '❌ eFlex 변환 중 오류 발생';
+                    }
+                };
+
+                const downloadExcludedOriginal = async () => {
+                    if (!file.value) return;
+                    try {
+                        status.value = '필터 제외 데이터 추출 중...';
+                        let jsonData = await readExcel(file.value);
+
+                        // [추가] 받는사람 이름 전처리: 0 또는 1글자일 경우 점(.) 추가
+                        jsonData.forEach(row => {
+                            const name = (row['받는사람'] || '').toString().trim();
+                            if (name.length < 2) {
+                                row['받는사람'] = name + '.';
+                            }
+                        });
+
+                        // 박스단위 상품코드 제품: 상품명의 ": 낱개N매" 제거
+                        jsonData.forEach(row => {
+                            const code = ((row['관리코드'] || '').toString().trim().split(/\s+/)[0] || '').toLowerCase();
+                            if (!boxUnitCodes.has(code)) return;
+                            const pname = (row['상품명'] || '').toString();
+                            row['상품명'] = pname.replace(/:\s*낱개\s*\d+\s*매/g, '').trim();
+                        });
+
+                        // 같은 이름이 여러 주문(DB번호)에 겹치면 이름_1, 이름_2 ... 로 분리 (분할 순번 전 처리)
+                        jsonData = disambiguateRecipients(jsonData);
+
+                        // 1. 배송 분할 로직 사전 적용
+                        jsonData = splitDataIfNeeded(jsonData);
+
+                        // 1. 필터링 로직 - 기발송 체크 전 (eFlex 미대상 선별)
+                        let candidates = [];
+                        if (filterCodes.value.length > 0) {
+                            const groups = {};
+                            jsonData.forEach(row => {
+                                const key = `${row['휴대폰']}_${row['주소']}`;
+                                if (!groups[key]) groups[key] = [];
+                                groups[key].push(row);
+                            });
+
+                            // 필터 통과 그룹 중 조합(합배송가능건 제외)에 걸려 빠진 행
+                            const comboExcludedRows = (group) => {
+                                if (!excludeMergeable.value) return [];
+                                const excludedCodes = groupMatchedComboCodes(group);
+                                if (excludedCodes.size === 0) return [];
+                                return group.filter(row => {
+                                    const cleanedCode = (row['관리코드'] || '').toString().replace(/\s+/g, '');
+                                    return filterCodes.value.includes(cleanedCode) && excludedCodes.has(cleanedCode.toLowerCase());
+                                });
+                            };
+
+                            if (combineAddress.value) {
+                                Object.values(groups).forEach(group => {
+                                    const hasNonMatch = group.some(row => {
+                                        const cleanedCode = (row['관리코드'] || '').toString().replace(/\s+/g, '');
+                                        return !filterCodes.value.includes(cleanedCode);
+                                    });
+                                    if (hasNonMatch) {
+                                        candidates.push(...group);
+                                    } else {
+                                        // 필터는 모두 통과한 그룹: 조합 제외분만 미대상으로 추출
+                                        candidates.push(...comboExcludedRows(group));
+                                    }
+                                });
+                            } else {
+                                candidates = jsonData.filter(row => {
+                                    const cleanedCode = (row['관리코드'] || '').toString().replace(/\s+/g, '');
+                                    return !filterCodes.value.includes(cleanedCode);
+                                });
+                                Object.values(groups).forEach(group => {
+                                    candidates.push(...comboExcludedRows(group));
+                                });
+                            }
+                        } else {
+                            candidates = []; // 필터가 없으면 추출할 미대상 건도 없음
+                        }
+
+                        // 2. 기발송 데이터 제외 - 추출 후보군 중에서만 체크
+                        let duplicateCount = 0;
+                        let filteredData = candidates;
+                        if (excludeDuplicate.value && historyDB.value.size > 0) {
+                            filteredData = candidates.filter(row => {
+                                const dbNum = (row['DB번호'] || '').toString();
+                                if (historyDB.value.has(dbNum)) {
+                                    duplicateCount++;
+                                    return false;
+                                }
+                                return true;
+                            });
+                        }
+
+                        if (filteredData.length === 0) {
+                            status.value = duplicateCount > 0
+                                ? `⚠️ 미대상 건 ${candidates.length}건 중 ${duplicateCount}건이 이미 발송되어 남은 데이터가 없습니다.`
+                                : '⚠️ 추출할 데이터가 없습니다.';
+                            return;
+                        }
+
+                        // 이력 저장용 원본 DB번호 (합포장·중복 정리 전) & 합포장 → DB번호 중복 정리
+                        const historyNumbers = filteredData.map(row => (row['DB번호'] || '').toString()).filter(id => id);
+                        filteredData = packRemainderRows(filteredData);
+                        dedupeDbNumbers(filteredData);
+
+                        const today = new Date();
+                        const dateStrFilename = `${today.getFullYear()}${(today.getMonth() + 1).toString().padStart(2, '0')}${today.getDate().toString().padStart(2, '0')}_${today.getHours().toString().padStart(2, '0')}${today.getMinutes().toString().padStart(2, '0')}`;
+                        const finalFileName = `CJ일반변환_${dateStrFilename}.xlsx`;
+
+                        const note = duplicateCount > 0 ? ` (기발송 ${duplicateCount}건 제외)` : '';
+                        if (previewBeforeDownload.value) {
+                            openPreview(
+                                filteredData,
+                                `필터 제외건 미리보기${note}`,
+                                finalFileName,
+                                historyNumbers,
+                                `🎉 eFlex 미대상 ${filteredData.length}건 추출 성공!${note}`
+                            );
+                            return;
+                        }
+
+                        downloadAndArchiveExcel(filteredData, finalFileName);
+                        await addDownloadLog(filteredData, finalFileName);
+
+                        // 3. 성공 후 이력 저장
+                        if (excludeDuplicate.value && addToHistory.value) {
+                            await saveToHistory(historyNumbers);
+                        }
+
+                        status.value = `🎉 eFlex 미대상 ${filteredData.length}건 추출 성공!${note}`;
+                    } catch (error) {
+                        console.error(error);
+                        status.value = '❌ 처리 중 오류 발생';
+                    }
+                };
+
+                // 업로드 파일 전체(필터 제외건 + eFlex 발송건)를 원본 양식으로 추출
+                const downloadAllOriginal = async () => {
+                    if (!file.value) return;
+                    try {
+                        status.value = '전체 데이터 추출 중...';
+                        let jsonData = await readExcel(file.value);
+
+                        // [추가] 받는사람 이름 전처리: 0 또는 1글자일 경우 점(.) 추가
+                        jsonData.forEach(row => {
+                            const name = (row['받는사람'] || '').toString().trim();
+                            if (name.length < 2) {
+                                row['받는사람'] = name + '.';
+                            }
+                        });
+
+                        // 박스단위 상품코드 제품: 상품명의 ": 낱개N매" 제거
+                        jsonData.forEach(row => {
+                            const code = ((row['관리코드'] || '').toString().trim().split(/\s+/)[0] || '').toLowerCase();
+                            if (!boxUnitCodes.has(code)) return;
+                            const pname = (row['상품명'] || '').toString();
+                            row['상품명'] = pname.replace(/:\s*낱개\s*\d+\s*매/g, '').trim();
+                        });
+
+                        // 같은 이름이 여러 주문(DB번호)에 겹치면 이름_1, 이름_2 ... 로 분리 (분할 순번 전 처리)
+                        jsonData = disambiguateRecipients(jsonData);
+
+                        // 1. 배송 분할 로직 사전 적용
+                        jsonData = splitDataIfNeeded(jsonData);
+
+                        // 1. 필터 관계없이 파일 전체 행을 대상으로 함
+                        const candidates = jsonData;
+
+                        // 2. 기발송(중복) 데이터 제외
+                        let duplicateCount = 0;
+                        let filteredData = candidates;
+                        if (excludeDuplicate.value && historyDB.value.size > 0) {
+                            filteredData = candidates.filter(row => {
+                                const dbNum = (row['DB번호'] || '').toString();
+                                if (historyDB.value.has(dbNum)) {
+                                    duplicateCount++;
+                                    return false;
+                                }
+                                return true;
+                            });
+                        }
+
+                        if (filteredData.length === 0) {
+                            status.value = duplicateCount > 0
+                                ? `⚠️ eFlex 발송건 ${candidates.length}건 중 ${duplicateCount}건이 이미 발송되어 남은 데이터가 없습니다.`
+                                : '⚠️ 필터와 일치하는 eFlex 발송건이 없습니다.';
+                            return;
+                        }
+
+                        // 이력 저장용 원본 DB번호 (합포장·중복 정리 전) & 합포장 → DB번호 중복 정리
+                        const historyNumbers = filteredData.map(row => (row['DB번호'] || '').toString()).filter(id => id);
+                        filteredData = packRemainderRows(filteredData);
+                        dedupeDbNumbers(filteredData);
+
+                        const today = new Date();
+                        const dateStrFilename = `${today.getFullYear()}${(today.getMonth() + 1).toString().padStart(2, '0')}${today.getDate().toString().padStart(2, '0')}_${today.getHours().toString().padStart(2, '0')}${today.getMinutes().toString().padStart(2, '0')}`;
+                        const finalFileName = `CJ전체변환_${dateStrFilename}.xlsx`;
+
+                        const note = duplicateCount > 0 ? ` (기발송 ${duplicateCount}건 제외)` : '';
+                        if (previewBeforeDownload.value) {
+                            openPreview(
+                                filteredData,
+                                `CJ전체변환 미리보기${note}`,
+                                finalFileName,
+                                historyNumbers,
+                                `🎉 전체 ${filteredData.length}건 추출 성공!${note}`
+                            );
+                            return;
+                        }
+
+                        downloadAndArchiveExcel(filteredData, finalFileName);
+                        await addDownloadLog(filteredData, finalFileName);
+
+                        // 3. 성공 후 이력 저장
+                        if (excludeDuplicate.value && addToHistory.value) {
+                            await saveToHistory(historyNumbers);
+                        }
+
+                        status.value = `🎉 전체 ${filteredData.length}건 추출 성공!${note}`;
+                    } catch (error) {
+                        console.error(error);
+                        status.value = '❌ 처리 중 오류 발생';
+                    }
+                };
+
+                const downloadExcel = (data, fileName) => {
+                    const ws = XLSX.utils.json_to_sheet(data);
+                    const wb = XLSX.utils.book_new();
+                    XLSX.utils.book_append_sheet(wb, ws, "Sheet1");
+                    const buffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+                    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                    const url = URL.createObjectURL(blob);
+                    const anchor = document.createElement('a');
+                    anchor.href = url;
+                    anchor.download = fileName;
+                    document.body.appendChild(anchor);
+                    anchor.click();
+                    anchor.remove();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    return blob;
+                };
+
+                // 다운로드 + 변환 파일 R2 보관 (같은 파일명이면 덮어쓰기)
+                const downloadAndArchiveExcel = (data, fileName) => {
+                    const blob = downloadExcel(data, fileName);
+                    archiveFile('converted', fileName, blob);
+                    return blob;
+                };
+
+                // ── 다운로드 전 미리보기 ──
+                const openPreview = (data, title, filename, historyNumbers, successMessage) => {
+                    previewData.value = data;
+                    previewTitle.value = title;
+                    pendingDownload.value = { filename, historyNumbers, successMessage };
+                    status.value = `👀 미리보기 ${data.length}건 - 확인 후 다운로드하세요.`;
+                };
+
+                const closePreview = () => {
+                    previewData.value = null;
+                    pendingDownload.value = null;
+                    status.value = '';
+                };
+
+                const confirmPreviewDownload = async () => {
+                    if (!pendingDownload.value) return;
+                    const { filename, historyNumbers, successMessage } = pendingDownload.value;
+                    const data = previewData.value;
+                    downloadAndArchiveExcel(data, filename);
+                    await addDownloadLog(data, filename);
+
+                    if (excludeDuplicate.value && addToHistory.value && historyNumbers) {
+                        await saveToHistory(historyNumbers);
+                    }
+
+                    previewData.value = null;
+                    pendingDownload.value = null;
+                    status.value = successMessage;
+                };
+
+                const pollBadge = async () => {
+                    try {
+                        const since = localStorage.getItem('kakao_alert_seen') || '1970-01-01T00:00:00.000Z';
+                        const res = await fetch('/api/kakao_alert?since=' + encodeURIComponent(since), { cache: 'no-store' });
+                        const data = await res.json();
+                        if (data && data.success) alertBadge.value = data.count || 0;
+                    } catch (e) { /* 배지 조회 실패는 무시 */ }
+                };
+
+                return {
+                    file,
+                    isDragging,
+                    status,
+                    filterCodes,
+                    newFilterCode,
+                    addFilterCode,
+                    removeFilterCode,
+                    handleFileSelect,
+                    handleDrop,
+                    convertToEflex,
+                    downloadExcludedOriginal,
+                    downloadAllOriginal,
+                    useSplitRows,
+                    packRemainders,
+                    renameDuplicateRecipient,
+                    excludeMergeable,
+                    combineAddress,
+                    excludeDuplicate,
+                    mergeExcludeCombos,
+                    newComboInput,
+                    addCombo,
+                    removeCombo,
+                    downloadLogs,
+                    reversedLogs: Vue.computed(() => [...downloadLogs.value].reverse()),
+                    clearLogs,
+                    historyDB,
+                    clearHistory,
+                    loadPersistentData,
+                    fileStats,
+                    showLeftMenu,
+                    menuLinks,
+                    alertBadge,
+                    pollBadge,
+                    previewBeforeDownload,
+                    previewData,
+                    previewTitle,
+                    previewColumns: Vue.computed(() =>
+                        previewData.value && previewData.value.length > 0 ? Object.keys(previewData.value[0]) : []
+                    ),
+                    previewRows: Vue.computed(() =>
+                        previewData.value ? previewData.value.slice(0, 1000) : []
+                    ),
+                    closePreview,
+                    confirmPreviewDownload,
+                    addToHistory,
+                    cloudFiles,
+                    cloudFilesLoading,
+                    loadCloudFiles,
+                    archiveFile,
+                    downloadAndArchiveExcel
+                };
+            },
+            mounted() {
+                // Auto load on startup
+                this.loadPersistentData();
+                this.loadCloudFiles();
+                this.pollBadge();
+                this._badgeTimer = setInterval(this.pollBadge, 15000);
+            },
+            unmounted() {
+                clearInterval(this._badgeTimer);
+            }
+        }).mount('#app');
+    </script>
+</body>
+
+</html>

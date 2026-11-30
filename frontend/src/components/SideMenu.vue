@@ -47,6 +47,8 @@ const links = [
   { href: 'outstock.html', icon: '📤', label: '출고' },
   { href: 'todolist.html', icon: '📚', label: '지식 라이브러리' },
   { href: 'ss_code_stock.html', icon: '🏪', label: '스마트스토어 재고변경' },
+  { href: 'eFlex_convert.html', icon: '🔄', label: '이플렉스-셀로변환' },
+  { href: 'eflex_import.html', icon: '📥', label: '이플렉스 입고' },
   { href: 'cs_todolist.html', icon: '📋', label: '해야할일' },
   { href: 'kanban.html', icon: '💬', label: 'CS처리' },
   { href: 'kakao_alert.html', icon: '🔔', label: '카카오 알림' }
@@ -100,23 +102,27 @@ onUnmounted(() => {
   transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 .left-off-canvas-menu.active {
   transform: translateX(0);
 }
 .left-menu-inner {
-  padding: 24px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 .left-menu-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 30px;
+  margin-bottom: 10px;
   border-bottom: 1px solid var(--border-color, #e5e8eb);
-  padding-bottom: 15px;
+  padding-bottom: 10px;
+  flex-shrink: 0;
 }
 .left-menu-header h2 {
   margin: 0;
@@ -137,7 +143,10 @@ onUnmounted(() => {
 .left-nav-links {
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: 1px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
 }
 .nav-link {
   display: flex;

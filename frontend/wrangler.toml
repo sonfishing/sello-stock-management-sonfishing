@@ -10,3 +10,12 @@ RELAY_URL = "http://tfc.ipdisk.co.kr/sonfishing_naver_api.php"
 binding = "CS_MESSAGES"
 id = "5bc3304aea624131b74068d9d66ddc30"
 preview_id = "5bc3304aea624131b74068d9d66ddc30"
+
+[[d1_databases]]
+binding = "EFLEX_IMPORT_DB"
+database_name = "eflex-import-db"
+database_id = "30ca60d8-d6e8-4094-bb72-6ddf3b5f598d"
+
+[[r2_buckets]]
+binding = "EFLEX_FILES"
+bucket_name = "sonfishing-image-hosting"

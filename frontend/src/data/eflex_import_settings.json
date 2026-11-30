@@ -1,0 +1,27 @@
+{
+  "items": [
+    { "code": "son18050", "name": "핫팩_180G 50매", "boxesPerPallet": 84 },
+    { "code": "son180100", "name": "핫팩_180G 100매", "boxesPerPallet": 42 },
+    { "code": "son18030", "name": "핫팩_180G 30매", "boxesPerPallet": 120 },
+    { "code": "son10060", "name": "핫팩_100G 60매", "boxesPerPallet": 112 }
+  ],
+  "centers": [
+    { "center": "동부", "warehouseCode": "WT006", "manager": "권세혁", "address": "경기도 포천시 가산면 시우동길 105", "phone": "010-4580-1756" },
+    { "center": "북부", "warehouseCode": "WT007", "manager": "오창환", "address": "경기도 고양시 일산동구 성현로135번길 156-1", "phone": "010-2662-6017" },
+    { "center": "남부", "warehouseCode": "WT010", "manager": "이병용", "address": "경기도 광주시 고불로 251", "phone": "010-5220-0303" },
+    { "center": "경기", "warehouseCode": "WT014", "manager": "손동호", "address": "경기도 화성시 팔탄면 신양1길 112", "phone": "010-2653-8595" },
+    { "center": "서부", "warehouseCode": "WT008", "manager": "김세연", "address": "인천광역시 서구 갑문3로 26", "phone": "010-4762-3630" },
+    { "center": "충청", "warehouseCode": "WT009", "manager": "양지용", "address": "충청남도 천안시 서북구 성거읍 오송1길 112", "phone": "010-8686-4185" },
+    { "center": "대전", "warehouseCode": "WT004", "manager": "유제형", "address": "대전광역시 동구 하소로 53", "phone": "010-5463-6446" },
+    { "center": "광주", "warehouseCode": "WT002", "manager": "홍중수", "address": "광주광역시 광산구 진곡산단1번로 50", "phone": "010-5893-4811" },
+    { "center": "대구", "warehouseCode": "WT001", "manager": "김만복", "address": "대구광역시 달성군 하빈면 달구벌대로8길 46", "phone": "010-4563-1107" },
+    { "center": "부산", "warehouseCode": "WT003", "manager": "서혁진", "address": "부산광역시 강서구 미음국제2로 69", "phone": "010-3146-0020" },
+    { "center": "울산", "warehouseCode": "WT015", "manager": "정원진", "address": "경상북도 경주시 외동읍 냉천리 327", "phone": "010-2530-0681" },
+    { "center": "포항", "warehouseCode": "WT019", "manager": "강유미", "address": "경북 경주시 강동면 동해대로 166-13", "phone": "010-6310-6147" },
+    { "center": "전주", "warehouseCode": "WT013", "manager": "김현오", "address": "전라북도 완주군 봉동읍 완주산단2로 276", "phone": "010-3819-7097" },
+    { "center": "남해", "warehouseCode": "WT016", "manager": "김광수", "address": "경상남도 사천시 사천읍 사천대로 2013-10", "phone": "010-2008-0551" },
+    { "center": "강릉", "warehouseCode": "WT017", "manager": "조세현", "address": "강원특별자치도 강릉시 성산면 양지말길 157", "phone": "010-5343-1793" },
+    { "center": "원주", "warehouseCode": "WT018", "manager": "김성원", "address": "강원특별자치도 원주시 소초면 장수1로 16", "phone": "010-4045-2636" },
+    { "center": "옥천", "warehouseCode": "WT012", "manager": "고영대", "address": "충북 옥천군 동이면 지양리 940-1", "phone": "010-6448-4117" }
+  ]
+}
