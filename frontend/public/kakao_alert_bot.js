@@ -1,7 +1,7 @@
 // ======================================================================
 //  카카오톡 키워드 감지 → 서버 전송 봇 (메신저봇R API2 방식)
 //  이 파일: https://item.sonfishing.co.kr/kakao_alert_bot.js
-//  버전: v4 (2026-11-30, 미등록 방 로그) — ..방이름 / ..설정 답변에 버전이 표시됨
+//  버전: v5 (2026-11-30, 실제 방 이름 변환 + ..방목록) — ..방이름 / ..설정 답변에 버전이 표시됨
 //
 //  서버 설정: https://item.sonfishing.co.kr/kakao_alert 페이지의 "⚙️ 설정"
 //             (방이름 + 검색키워드 쌍을 여러 개 등록 가능, 최대 10분 내 반영)
@@ -10,6 +10,7 @@
 //  채팅방 명령어:
 //    ..설정     → 현재 적용 중인 규칙 확인
 //    ..방이름   → 봇이 받은 방 이름과 규칙 일치 여부 확인 (알림이 안 올 때)
+//    ..방목록   → 봇이 아는 방 목록과 이 방의 실제 이름 확인 (방 이름이 발신자로 나올 때)
 //    ..새로고침 → 서버 설정을 즉시 다시 받아 적용 (10분 주기와 무관)
 //    ..핑       → 봇 → 서버 전송 연결 테스트
 //  서버 설정이 없으면 아래 로컬 기본값을 사용합니다.
@@ -19,7 +20,7 @@
 var bot = BotManager.getCurrentBot();
 
 /* ===== 스크립트 버전 (..방이름 / ..설정 답변에 표시) ===== */
-var VERSION = "v4 (2026-11-30, 미등록 방 로그)";
+var VERSION = "v5 (2026-11-30, 실제 방 이름 변환)";
 
 /* ============ 로컬 기본값 (서버 설정이 없을 때 사용) ============ */
 var TARGET_ROOM  = "우리방이름";                  // 감시할 채팅방 이름 (정확히 일치)
@@ -176,6 +177,43 @@ function matchKeywords(text, kws) {     // 주어진 키워드 중 메시지에 
   return hit;
 }
 
+/* ===== 실제 방 이름 변환 (채널ID → BotManager.getRooms()의 방 이름) ===== */
+// 알림 파싱이 방 이름 대신 발신자 이름을 주는 경우가 있어, 봇이 아는 방 목록에서
+// 채널ID로 실제 방 이름을 찾아 표시용으로 사용합니다. 못 찾으면 기존 값으로 유지.
+var roomNameMap = null;               // { 채널ID: 실제방이름 }
+var roomNameMapAt = 0;
+var ROOM_MAP_TTL = 10 * 60 * 1000;    // 10분마다 재조회
+
+function buildRoomNameMap() {
+  try {
+    var rooms = BotManager.getRooms();   // 메시지 전송 가능한 방의 Room[] (없으면 빈 배열)
+    var map = {};
+    var count = 0;
+    for (var i = 0; i < rooms.length; i++) {
+      var r = rooms[i];
+      var id = "", nm = "";
+      try { id = (r !== null && r.id !== undefined && r.id !== null) ? String(r.id) : ""; } catch (e1) {}
+      try { nm = (r !== null && r.name !== undefined && r.name !== null) ? String(r.name) : ""; } catch (e2) {}
+      if (!nm) { try { nm = String(r); } catch (e3) {} }   // Room이 문자열이면 그 자체가 이름
+      if (id && nm && nm !== "undefined") { map[id] = nm; count++; }
+    }
+    roomNameMap = map;
+    roomNameMapAt = Date.now();
+    safeLog("방 이름 맵 갱신: 전체 " + rooms.length + "개 중 ID 매칭 " + count + "개");
+  } catch (e) {
+    safeLog("getRooms 실패: " + e);
+    roomNameMap = roomNameMap || {};
+    roomNameMapAt = Date.now();
+  }
+}
+
+function resolveRoomName(channelId) {  // 채널ID → 실제 방 이름 (없으면 "")
+  var id = (channelId === undefined || channelId === null) ? "" : String(channelId);
+  if (!id) return "";
+  if (!roomNameMap || Date.now() - roomNameMapAt > ROOM_MAP_TTL) buildRoomNameMap();
+  return roomNameMap[id] || "";
+}
+
 function postToServer(payload) {        // 실패해도 앱이 죽지 않도록 try/catch
   try {
     httpPost(API_URL, JSON.stringify(payload));
@@ -243,8 +281,10 @@ function onMessage(msg) {
     var cid = "";
     try { cid = String(msg.channelId); } catch (e) { cid = "(확인불가)"; }
     var m = matchRule(msg.room, msg.channelId);
+    var realName = resolveRoomName(msg.channelId);
     var lines2 = ["[방 이름 확인] 스크립트: " + VERSION,
       "봇이 받은 방 이름(원본): [" + msg.room + "]",
+      "실제 방 이름(getRooms): [" + (realName || "확인 못함") + "]",
       "채널ID: [" + cid + "]",
       "보낸 사람: [" + msg.author.name + "]",
       "대화 유형: " + (msg.isGroupChat ? "단체방" : "1:1 대화")];
@@ -260,6 +300,34 @@ function onMessage(msg) {
       lines2.push("서버 규칙 없음 → 스크립트 기본값 방: [" + TARGET_ROOM + "]");
     }
     msg.reply(lines2.join("\n"));
+    return;
+  }
+
+  // 방 목록 진단: 봇이 아는 방(Room) 객체 구조와 실제 방 이름 목록을 알려줌
+  // → Room 객체에 id/name 속성이 있는지, 채널ID로 실제 방 이름을 찾을 수 있는지 확인용
+  if (content === "..방목록") {
+    try {
+      var rooms = BotManager.getRooms();
+      var out = ["[방 목록] 총 " + rooms.length + "개 (메시지 전송 가능한 방)"];
+      var lim = Math.min(rooms.length, 10);
+      for (var ri = 0; ri < lim; ri++) {
+        var rm = rooms[ri];
+        var rId = "", rName = "", rRaw = "";
+        try { rId = (rm && rm.id !== undefined && rm.id !== null) ? String(rm.id) : "(id 없음)"; } catch (eA) { rId = "(오류)"; }
+        try { rName = (rm && rm.name !== undefined && rm.name !== null) ? String(rm.name) : "(name 없음)"; } catch (eB) { rName = "(오류)"; }
+        try { rRaw = String(rm); } catch (eC2) { rRaw = "(toString 오류)"; }
+        if (rName === "(name 없음)" && rRaw && rRaw !== "[object Object]") rName = rRaw + " (원본)";
+        out.push((ri + 1) + ") name=[" + rName + "] id=[" + rId + "]");
+      }
+      if (rooms.length > lim) out.push("... 외 " + (rooms.length - lim) + "개");
+      var curId = "";
+      try { curId = String(msg.channelId); } catch (eC) {}
+      out.push("이 방 채널ID: [" + curId + "] → 실제 이름: [" + (resolveRoomName(curId) || "못 찾음") + "]");
+      out.push("(id와 채널ID가 같으면 방 이름 변환이 정상 동작)");
+      msg.reply(out.join("\n"));
+    } catch (e) {
+      msg.reply("[방목록 오류] " + e);
+    }
     return;
   }
   if (content === "..핑") {
@@ -289,7 +357,7 @@ function onMessage(msg) {
     // 진단용: 미등록 방 메시지도 서버로 전송 (웹 설정창의 "미등록 방 메시지 로그")
     if (cfg.debugLog) {
       var dbgPayload = {
-        room: String(msg.room),
+        room: resolveRoomName(msg.channelId) || String(msg.room),  // 실제 방 이름 우선 (못 찾으면 원본)
         sender: String(msg.author.name),
         msg: String(content),
         time: now(),
@@ -305,7 +373,7 @@ function onMessage(msg) {
   if (hits.length === 0) return;                     // 키워드가 하나도 없으면 무시
 
   var payload = {
-    room: String(rule.room),                         // 웹 표시용 방이름 (채널ID 매칭 시 규칙의 방이름 사용)
+    room: resolveRoomName(msg.channelId) || String(rule.room),  // 실제 방 이름 우선 (못 찾으면 규칙의 표시이름)
     sender: String(msg.author.name),
     msg: String(content),
     time: now(),
