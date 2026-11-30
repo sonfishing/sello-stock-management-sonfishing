@@ -1,7 +1,7 @@
 // ======================================================================
 //  카카오톡 키워드 감지 → 서버 전송 봇 (메신저봇R API2 방식)
 //  이 파일: https://item.sonfishing.co.kr/kakao_alert_bot.js
-//  버전: v5.2 (2026-11-30, 설정 조회 타이밍 수정 — 시작 시 자동 조회 + ..설정/..방이름 응답 전 조회) — ..방이름 / ..설정 답변에 버전이 표시됨
+//  버전: v5.3 (2026-11-30, 엔진 호환 — Rhino/GraalJS 공용, 메신저봇R 0.7.41-alpha 대응) — ..방이름 / ..설정 답변에 버전이 표시됨
 //
 //  서버 설정: https://item.sonfishing.co.kr/kakao_alert 페이지의 "⚙️ 설정"
 //             (방이름 + 검색키워드 쌍을 여러 개 등록 가능, 최대 10분 내 반영)
@@ -20,7 +20,7 @@
 var bot = BotManager.getCurrentBot();
 
 /* ===== 스크립트 버전 (..방이름 / ..설정 답변에 표시) ===== */
-var VERSION = "v5.2 (2026-11-30, 설정 조회 타이밍 수정)";
+var VERSION = "v5.3 (2026-11-30, 엔진 호환)";
 
 /* ============ 로컬 기본값 (서버 설정이 없을 때 사용) ============ */
 var TARGET_ROOM  = "우리방이름";                  // 감시할 채팅방 이름 (정확히 일치)
@@ -42,40 +42,127 @@ function safeLog(msg) {
   try { Log.d("kakao_alert", msg); } catch (e) {}
 }
 
+/* ===== 엔진 호환 (Rhino 0.7.39a 이하 / GraalJS 0.7.41a 이상) ===== */
+// Java 클래스 얻기: GraalJS는 Java.type, Rhino는 Packages
+function JC(name) {
+  try { if (typeof Java !== "undefined" && Java.type) return Java.type(name); } catch (e) {}
+  try {
+    var parts = name.split("."), p = Packages;
+    for (var i = 0; i < parts.length; i++) p = p[parts[i]];
+    return p;
+  } catch (e2) { return null; }
+}
+
+// 백그라운드 실행: 가능하면 Java Thread, 아니면 setTimeout
+var _ThreadClass = null, _threadChecked = false;
+function runAsync(fn) {
+  if (!_threadChecked) {
+    _threadChecked = true;
+    try { _ThreadClass = JC("java.lang.Thread"); } catch (e) { _ThreadClass = null; }
+  }
+  if (_ThreadClass) {
+    try { new _ThreadClass(fn).start(); return; } catch (e2) {}
+  }
+  try { setTimeout(fn, 0); return; } catch (e3) {}
+  try { fn(); } catch (e4) { safeLog("비동기 실행 실패: " + e4); }
+}
+
+// 날짜 포맷: Java SimpleDateFormat, 실패 시 JS로 폴백
+function fmtDate(ms) {
+  try {
+    var SDF = JC("java.text.SimpleDateFormat");
+    if (SDF) return new SDF("yyyy-MM-dd HH:mm:ss").format(new (JC("java.util.Date"))(ms));
+  } catch (e) {}
+  var d = new Date(ms);
+  var p = function (n) { return (n < 10 ? "0" : "") + n; };
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " "
+    + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+}
+
 function now() {
-  return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date());
+  return fmtDate(Date.now());
 }
 
 function fmtTime(ms) {
-  return new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date(ms));
+  return fmtDate(ms);
 }
 
 /* ===== 순수 Java HTTP (Jsoup 의존 없음 — 버전 업데이트에 안전) ===== */
 function httpGet(url) {
-  var conn = new java.net.URL(url).openConnection();
-  conn.setConnectTimeout(10000);
-  conn.setReadTimeout(10000);
-  conn.setRequestMethod("GET");
-  var br = new java.io.BufferedReader(new java.io.InputStreamReader(conn.getInputStream(), "UTF-8"));
-  var line, out = [];
-  while ((line = br.readLine()) != null) out.push(line);
-  br.close();
-  conn.disconnect();
-  return out.join("\n");
+  var URLc = JC("java.net.URL");
+  if (!URLc) return httpGetViaApp(url);
+  try {
+    var conn = new URLc(url).openConnection();
+    conn.setConnectTimeout(10000);
+    conn.setReadTimeout(10000);
+    conn.setRequestMethod("GET");
+    var br = new (JC("java.io.BufferedReader"))(new (JC("java.io.InputStreamReader"))(conn.getInputStream(), "UTF-8"));
+    var line, out = [];
+    while ((line = br.readLine()) != null) out.push(line);
+    br.close();
+    conn.disconnect();
+    return out.join("\n");
+  } catch (e) {
+    safeLog("java GET 실패 → Http 폴백: " + e);
+    return httpGetViaApp(url);   // GET은 중복 호출해도 안전하므로 폴백
+  }
+}
+
+// 앱 제공 Http API 폴백 (GraalJS에서 Java 접근이 막힌 경우)
+function httpGetViaApp(url) {
+  if (typeof Http !== "undefined") {
+    try {
+      if (Http.fetchSync) {
+        var res = Http.fetchSync({ url: url, method: "GET", timeout: 10000 });
+        return String((res && (res.body !== undefined ? res.body : (res.text !== undefined ? res.text : res))) || "");
+      }
+      if (Http.requestSync) {
+        return String(Http.requestSync(url).text());
+      }
+    } catch (e) { throw new Error("Http 조회 실패: " + e); }
+  }
+  throw new Error("HTTP GET 불가 (java/Http 모두 사용 불가)");
 }
 
 function httpPost(url, jsonBody) {
-  var conn = new java.net.URL(url).openConnection();
+  var URLc = JC("java.net.URL");
+  if (!URLc) return httpPostViaApp(url, jsonBody);
+  var conn = new URLc(url).openConnection();
   conn.setConnectTimeout(10000);
   conn.setReadTimeout(10000);
   conn.setRequestMethod("POST");
   conn.setDoOutput(true);
   conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
   var os = conn.getOutputStream();
-  os.write(new java.lang.String(jsonBody).getBytes("UTF-8"));
+  os.write(new (JC("java.lang.String"))(jsonBody).getBytes("UTF-8"));
   os.close();
   conn.getResponseCode(); // 전송 완료 확인
   conn.disconnect();
+}
+
+// 앱 제공 Http API 폴백 (GraalJS에서 Java 접근이 막힌 경우)
+function httpPostViaApp(url, jsonBody) {
+  if (typeof Http !== "undefined") {
+    try {
+      if (Http.fetchSync) {
+        Http.fetchSync({
+          url: url, method: "POST",
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+          body: jsonBody, timeout: 10000
+        });
+        return;
+      }
+      if (Http.requestSync) {
+        Http.requestSync({
+          url: url, method: "POST",
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+          body: jsonBody, timeout: 10000
+        });
+        return;
+      }
+    } catch (e) { throw new Error("Http 전송 실패: " + e); }
+  }
+  throw new Error("HTTP POST 불가 (java/Http 모두 사용 불가)");
 }
 /* ================================================================ */
 
@@ -130,17 +217,17 @@ function ensureConfig() {
   if (cfg.loadedOnce && Date.now() - cfg.fetchedAt <= CONFIG_TTL) return;
   if (!cfg.loadedOnce && Date.now() < cfg.nextRetryAt) return; // 실패 직후 과도한 재시도 방지
   cfg.fetchedAt = Date.now(); // 완료 전 중복 조회 방지
-  new java.lang.Thread(function () { fetchConfig(); }).start();
+  runAsync(function () { fetchConfig(); });
 }
 
 // 서버 설정을 아직 못 받았으면 백그라운드로 받은 뒤 콜백 실행, 받았으면 즉시 실행
 // (메인 스레드를 HTTP로막지 않기 — ..새로고침/..핑과 동일한 스레드 패턴)
 function withConfig(cb) {
   if (cfg.loadedOnce) { cb(); return; }
-  new java.lang.Thread(function () {
+  runAsync(function () {
     fetchConfig();
     cb();
-  }).start();
+  });
 }
 
 // 이 방에 맞는 규칙 찾기 → { room: 웹 표시용 방이름, keywords: [...] } 또는 null
@@ -291,7 +378,7 @@ function onMessage(msg) {
 
   // 채팅방 관리 명령어 (모든 방에서 동작)
   if (content === "..새로고침") {
-    new java.lang.Thread(function () {
+    runAsync(function () {
       try {
         fetchConfig();                                   // 즉시 재조회
         msg.reply("[새로고침 완료] 규칙 " + cfg.rules.length + "개 적용"
@@ -300,7 +387,7 @@ function onMessage(msg) {
         safeLog("새로고침 실패: " + e);
         msg.reply("[새로고침 실패] " + e);
       }
-    }).start();
+    });
     return;
   }
   if (content === "..설정") {
@@ -388,7 +475,7 @@ function onMessage(msg) {
       time: now(),
       keyword: "테스트"
     };
-    new java.lang.Thread(function () {
+    runAsync(function () {
       try {
         httpPost(API_URL, JSON.stringify(pingPayload));
         msg.reply("[핑] 전송 완료 → 웹 kakao_alert 페이지에서 확인");
@@ -396,7 +483,7 @@ function onMessage(msg) {
         safeLog("핑 실패: " + e);
         msg.reply("[핑] 서버 전송 실패: " + e);
       }
-    }).start();
+    });
     return;
   }
 
@@ -414,7 +501,7 @@ function onMessage(msg) {
         keyword: "미감시로그",
         channelId: String(msg.channelId || "")
       };
-      new java.lang.Thread(function () { postToServer(dbgPayload); }).start();
+      runAsync(function () { postToServer(dbgPayload); });
     }
     return;                                          // 감시하지 않는 방이면 무시
   }
@@ -432,7 +519,7 @@ function onMessage(msg) {
   };
 
   // 네트워크 전송은 별도 스레드 (메인 스레드 블록 방지)
-  new java.lang.Thread(function () { postToServer(payload); }).start();
+  runAsync(function () { postToServer(payload); });
 
   if (NOTIFY) {
     try { msg.reply("[저장됨] 키워드 '" + payload.keyword + "' 감지"); } catch (e) {}
