@@ -1,7 +1,7 @@
 // ======================================================================
 //  카카오톡 키워드 감지 → 서버 전송 봇 (메신저봇R API2 방식)
 //  이 파일: https://item.sonfishing.co.kr/kakao_alert_bot.js
-//  버전: v5.4 (2026-11-30, 채널 알림 감시 — NOTIFICATION_POSTED로 카카오톡 채널/플러스친구 알림 수집, ..알림 진단) — ..방이름 / ..설정 답변에 버전이 표시됨
+//  버전: v5.5 (2026-11-30, 채널 알림 감시 — NOTIFICATION_POSTED + hiddenConversationTitle/태그 채널ID 보정, ..알림 진단) — ..방이름 / ..설정 답변에 버전이 표시됨
 //
 //  서버 설정: https://item.sonfishing.co.kr/kakao_alert 페이지의 "⚙️ 설정"
 //             (방이름 + 검색키워드 쌍을 여러 개 등록 가능, 최대 10분 내 반영)
@@ -20,7 +20,7 @@
 var bot = BotManager.getCurrentBot();
 
 /* ===== 스크립트 버전 (..방이름 / ..설정 답변에 표시) ===== */
-var VERSION = "v5.4 (2026-11-30, 채널 알림 감시)";
+var VERSION = "v5.5 (2026-11-30, 채널 알림 감시+방이름 보정)";
 
 /* ============ 로컬 기본값 (서버 설정이 없을 때 사용) ============ */
 var TARGET_ROOM  = "우리방이름";                  // 감시할 채팅방 이름 (정확히 일치)
@@ -42,6 +42,7 @@ var cfg = { rules: [], fetchedAt: 0, debugLog: false, loadedOnce: false, lastErr
 var notiLog = [];                 // 최근 com.kakao.talk 알림 (진단용, ..알림 명령어로 확인)
 var NOTI_LOG_MAX = 5;
 var lastMsgRoomAt = {};           // 방별 마지막 MESSAGE 이벤트 시각 (알림 중복 전송 방지)
+var lastMsgChannelAt = {};        // 채널ID별 마지막 MESSAGE 이벤트 시각 (알림 중복 전송 방지)
 
 function safeLog(msg) {
   try { Log.d("kakao_alert", msg); } catch (e) {}
@@ -381,6 +382,9 @@ function onMessage(msg) {
   var content = msg.content;
   if (!content) return;                                  // 이미지 등 빈 내용 제외
   lastMsgRoomAt[String(msg.room)] = Date.now();          // 알림 브리지 중복 방지용 기록
+  if (msg.channelId !== undefined && msg.channelId !== null && String(msg.channelId) !== "") {
+    lastMsgChannelAt[String(msg.channelId)] = Date.now();
+  }
 
   // 채팅방 관리 명령어 (모든 방에서 동작)
   if (content === "..알림") {
@@ -388,10 +392,12 @@ function onMessage(msg) {
     for (var ni = notiLog.length - 1; ni >= 0; ni--) {
       var nn = notiLog[ni];
       nout.push("#" + (notiLog.length - ni) + " " + fmtTime(nn.at)
-        + " chan=[" + nn.chan + "] tag=[" + nn.tag + "] flags=" + nn.flags);
-      nout.push("  title=[" + cut(nn.title, 80) + "] sub=[" + cut(nn.sub, 60) + "]");
+        + " chan=[" + nn.chan + "] tag=[" + nn.tag + "] tagCid=[" + nn.tagCid + "] flags=" + nn.flags);
+      nout.push("  title=[" + cut(nn.title, 60) + "] hidden=[" + cut(nn.hidden, 60) + "] sub=[" + cut(nn.sub, 60) + "]");
       nout.push("  text=[" + cut(nn.text, 120) + "]");
       nout.push("  big=[" + cut(nn.big, 120) + "]");
+      nout.push("  info=[" + cut(nn.info, 60) + "] summary=[" + cut(nn.summary, 60) + "]");
+      nout.push("  template=[" + cut(nn.template, 60) + "] style=[" + cut(nn.style, 60) + "]");
       nout.push("  keys=" + cut(nn.keys, 200));
     }
     if (!notiLog.length) nout.push("(기록 없음 — 알림이 오면 자동 기록됩니다)");
@@ -561,7 +567,10 @@ function later(fn, ms) {
 }
 
 function readNoti(sbn) {
-  var info = { pkg: "", title: "", text: "", sub: "", big: "", tag: "", chan: "", flags: 0, keys: "", at: Date.now() };
+  var info = {
+    pkg: "", title: "", text: "", sub: "", big: "", tag: "", chan: "", flags: 0, keys: "",
+    hidden: "", info: "", summary: "", template: "", style: "", tagCid: "", at: Date.now()
+  };
   try { info.pkg = String(sbn.getPackageName()); } catch (e) { return info; }
   var n = null;
   try { n = sbn.getNotification(); } catch (e2) {}
@@ -576,6 +585,17 @@ function readNoti(sbn) {
   try { info.text = String(ex.get("android.text") || ""); } catch (e8) {}
   try { info.sub = String(ex.get("android.subText") || ""); } catch (e9) {}
   try { info.big = String(ex.get("android.bigText") || ""); } catch (e10) {}
+  try { info.hidden = String(ex.get("android.hiddenConversationTitle") || ""); } catch (e12) {}
+  try { info.info = String(ex.get("android.infoText") || ""); } catch (e13) {}
+  try { info.summary = String(ex.get("android.summaryText") || ""); } catch (e14) {}
+  try { info.template = String(ex.get("android.template") || ""); } catch (e15) {}
+  try { info.style = String(ex.get("notificationStyle") || ""); } catch (e16) {}
+  // tag 예: "298277528_324826441237988" → 마지막 숫자가 채널ID
+  try {
+    var parts = String(info.tag).split("_");
+    var tail = parts[parts.length - 1];
+    if (tail && /^[0-9]+$/.test(tail)) info.tagCid = tail;
+  } catch (e17) {}
   try {
     var ks = ex.keySet().toArray(), arr = [];
     for (var i = 0; i < ks.length; i++) arr.push(String(ks[i]));
@@ -594,20 +614,24 @@ function onNotification(sbn) {
   if ((info.flags & 512) !== 0) return;       // 그룹 요약 알림 제외
   var body = info.big || info.text;
   if (!body) return;                          // 본문 없는 알림 제외
-  var room = info.title || info.sub;
+  if (body.indexOf("..") === 0) return;       // 봇 명령어(..알림 등)는 제외
+  // 그룹방은 title이 발신자 이름이므로 hiddenConversationTitle(방 이름)을 우선 사용
+  var room = info.hidden || info.sub || info.title;
   if (!room) return;
 
-  // MESSAGE 이벤트와 중복 방지: 2초 뒤에 그 방 MESSAGE가 있었는지 확인
+  // MESSAGE 이벤트와 중복 방지: 2초 뒤에 같은 방/채널ID MESSAGE가 있었는지 확인
   later(function () {
-    var t = lastMsgRoomAt[room];
-    if (t && Math.abs(t - info.at) < 5000) return;   // 정상 파싱된 메시지 → 중복 전송 안 함
+    var dupRoom = lastMsgRoomAt[room] || 0;
+    var dupCid = info.tagCid ? (lastMsgChannelAt[info.tagCid] || 0) : 0;
+    var dup = Math.max(dupRoom, dupCid);
+    if (dup && Math.abs(dup - info.at) < 5000) return;   // 정상 파싱된 메시지 → 중복 전송 안 함
 
-    var rule = matchRule(room, "");                  // 알림에는 채널ID가 없어 이름으로만 매칭
+    var rule = matchRule(room, info.tagCid || "");       // tag의 채널ID로도 매칭 가능
     if (!rule) {
       if (cfg.debugLog) {
         postToServer({
           room: room, sender: info.sub || room, msg: body,
-          time: fmtDate(info.at), keyword: "미감시로그(알림)", channelId: ""
+          time: fmtDate(info.at), keyword: "미감시로그(알림)", channelId: info.tagCid || ""
         });
       }
       return;
@@ -616,7 +640,7 @@ function onNotification(sbn) {
     if (!hits.length) return;
     postToServer({
       room: rule.room, sender: info.sub || room, msg: body,
-      time: fmtDate(info.at), keyword: hits.join(", "), channelId: ""
+      time: fmtDate(info.at), keyword: hits.join(", "), channelId: info.tagCid || ""
     });
   }, 2000);
 }
