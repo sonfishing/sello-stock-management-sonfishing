@@ -1,7 +1,7 @@
 // ======================================================================
 //  카카오톡 키워드 감지 → 서버 전송 봇 (메신저봇R API2 방식)
 //  이 파일: https://item.sonfishing.co.kr/kakao_alert_bot.js
-//  버전: v5 (2026-11-30, 실제 방 이름 변환 + ..방목록) — ..방이름 / ..설정 답변에 버전이 표시됨
+//  버전: v5.2 (2026-11-30, 설정 조회 타이밍 수정 — 시작 시 자동 조회 + ..설정/..방이름 응답 전 조회) — ..방이름 / ..설정 답변에 버전이 표시됨
 //
 //  서버 설정: https://item.sonfishing.co.kr/kakao_alert 페이지의 "⚙️ 설정"
 //             (방이름 + 검색키워드 쌍을 여러 개 등록 가능, 최대 10분 내 반영)
@@ -20,7 +20,7 @@
 var bot = BotManager.getCurrentBot();
 
 /* ===== 스크립트 버전 (..방이름 / ..설정 답변에 표시) ===== */
-var VERSION = "v5 (2026-11-30, 실제 방 이름 변환)";
+var VERSION = "v5.2 (2026-11-30, 설정 조회 타이밍 수정)";
 
 /* ============ 로컬 기본값 (서버 설정이 없을 때 사용) ============ */
 var TARGET_ROOM  = "우리방이름";                  // 감시할 채팅방 이름 (정확히 일치)
@@ -31,9 +31,12 @@ var CONFIG_TTL   = 10 * 60 * 1000;                // 설정 자동 재조회 간
 var NOTIFY       = false;                         // 감지 시 방에 알림 여부
 /* ================================================================ */
 
-var cfg = { rules: [], fetchedAt: 0, debugLog: false };
+var cfg = { rules: [], fetchedAt: 0, debugLog: false, loadedOnce: false, lastError: "", nextRetryAt: 0 };
 // rules: [{ room: "방이름", channelId: "채널ID", keywords: ["키워드", ...] }, ...]
 // debugLog: true면 감시 규칙에 없는 방의 메시지도 서버로 전송 (진단용)
+// loadedOnce: 서버 설정을 한 번이라도 성공적으로 받았는지
+// lastError: 마지막 설정 조회 실패 원인 (..설정 답변에 표시)
+// nextRetryAt: 조회 실패 시 다음 재시도 시각 (실패 직후 10분 대기 대신 60초 후 재시도)
 
 function safeLog(msg) {
   try { Log.d("kakao_alert", msg); } catch (e) {}
@@ -108,21 +111,36 @@ function fetchConfig() {
         }
         rules.push({ room: String(d.room || "").trim(), keywords: old });
       }
-      cfg = { rules: rules, fetchedAt: Date.now(), debugLog: !!(d && d.debugLog) };
+      cfg = { rules: rules, fetchedAt: Date.now(), debugLog: !!(d && d.debugLog), loadedOnce: true, lastError: "", nextRetryAt: 0 };
       safeLog("서버 설정 로드 - 규칙 " + rules.length + "개");
       return;
     }
     cfg.fetchedAt = Date.now();
+    cfg.lastError = "서버 응답에 success/data 없음";
+    cfg.nextRetryAt = Date.now() + 60 * 1000;
   } catch (e) {
     safeLog("설정 조회 실패: " + e);
-    cfg.fetchedAt = Date.now(); // 실패해도 TTL 내 무한 재시도 방지
+    cfg.fetchedAt = Date.now();
+    cfg.lastError = String(e);
+    cfg.nextRetryAt = Date.now() + 60 * 1000; // 60초 후 자동 재시도
   }
 }
 
 function ensureConfig() {
-  if (Date.now() - cfg.fetchedAt <= CONFIG_TTL) return;
+  if (cfg.loadedOnce && Date.now() - cfg.fetchedAt <= CONFIG_TTL) return;
+  if (!cfg.loadedOnce && Date.now() < cfg.nextRetryAt) return; // 실패 직후 과도한 재시도 방지
   cfg.fetchedAt = Date.now(); // 완료 전 중복 조회 방지
   new java.lang.Thread(function () { fetchConfig(); }).start();
+}
+
+// 서버 설정을 아직 못 받았으면 백그라운드로 받은 뒤 콜백 실행, 받았으면 즉시 실행
+// (메인 스레드를 HTTP로막지 않기 — ..새로고침/..핑과 동일한 스레드 패턴)
+function withConfig(cb) {
+  if (cfg.loadedOnce) { cb(); return; }
+  new java.lang.Thread(function () {
+    fetchConfig();
+    cb();
+  }).start();
 }
 
 // 이 방에 맞는 규칙 찾기 → { room: 웹 표시용 방이름, keywords: [...] } 또는 null
@@ -214,6 +232,27 @@ function resolveRoomName(channelId) {  // 채널ID → 실제 방 이름 (없으
   return roomNameMap[id] || "";
 }
 
+// 진단용: msg 객체의 후보 필드를 안전하게 읽어 "이름=값" 형태로 반환
+function probeMsgFields(msg) {
+  var names = ["channelId", "chatId", "roomId", "msgId", "logId", "packageName", "isDebugRoom", "isGroupChat", "room"];
+  var out = [];
+  for (var i = 0; i < names.length; i++) {
+    var k = names[i], v;
+    try { v = msg[k]; } catch (e) { v = "(오류)"; }
+    out.push(k + "=" + (v === undefined ? "(없음)" : (v === null ? "null" : String(v))));
+  }
+  return out.join(", ");
+}
+
+// 진단용: msg 객체에서 실제로 열거되는 속성 이름 목록 (파서가 무엇을 주는지 확인)
+function listMsgKeys(msg) {
+  var keys = [];
+  try {
+    for (var k in msg) { keys.push(k); if (keys.length >= 30) break; }
+  } catch (e) { return "(열거 오류: " + e + ")"; }
+  return keys.length ? keys.join(",") : "(열거 가능한 속성 없음)";
+}
+
 function postToServer(payload) {        // 실패해도 앱이 죽지 않도록 try/catch
   try {
     httpPost(API_URL, JSON.stringify(payload));
@@ -239,7 +278,9 @@ function describeConfig() {
     lines.push("1) 방: " + TARGET_ROOM + " | 키워드: " + KEYWORDS.join(", "));
   }
   lines.push("미등록 방 로그: " + (cfg.debugLog ? "ON (미감시로그로 웹 전송 중)" : "OFF"));
-  lines.push("마지막 설정 조회: " + (cfg.fetchedAt ? fmtTime(cfg.fetchedAt) : "미조회"));
+  lines.push("마지막 설정 조회: " + (cfg.fetchedAt ? fmtTime(cfg.fetchedAt) : "미조회")
+    + (cfg.loadedOnce ? " (성공)" : " (서버 설정 미수신)"));
+  if (cfg.lastError) lines.push("조회 오류: " + cfg.lastError);
   lines.push("(..새로고침 으로 즉시 재조회 가능)");
   return lines.join("\n");
 }
@@ -263,43 +304,52 @@ function onMessage(msg) {
     return;
   }
   if (content === "..설정") {
-    msg.reply(describeConfig());
+    withConfig(function () { msg.reply(describeConfig()); });  // 서버 설정 미수신이면 받은 뒤 답장
     return;
   }
 
   // 미등록 방 로그 상태 확인 (켜고 끄는 건 웹 설정창에서)
   if (content === "..미감시로그") {
-    msg.reply("[미감시로그] " + (cfg.debugLog ? "ON" : "OFF")
-      + (cfg.debugLog
-        ? "\n규칙에 없는 방의 메시지도 웹 kakao_alert에 '미감시로그' 키워드로 표시 중"
-        : "\n켜기: 웹 kakao_alert → ⚙️ 설정 → 체크 → 저장 → ..새로고침"));
+    withConfig(function () {                        // 서버 설정 미수신이면 받은 뒤 답장
+      msg.reply("[미감시로그] " + (cfg.debugLog ? "ON" : "OFF")
+        + (cfg.debugLog
+          ? "\n규칙에 없는 방의 메시지도 웹 kakao_alert에 '미감시로그' 키워드로 표시 중"
+          : "\n켜기: 웹 kakao_alert → ⚙️ 설정 → 체크 → 저장 → ..새로고침"));
+    });
     return;
   }
 
   // 방 이름 확인: 이 방에서 입력하면 봇이 받은 방 이름/채널ID와 규칙 일치 여부를 알려줌
   if (content === "..방이름") {
-    var cid = "";
-    try { cid = String(msg.channelId); } catch (e) { cid = "(확인불가)"; }
-    var m = matchRule(msg.room, msg.channelId);
-    var realName = resolveRoomName(msg.channelId);
-    var lines2 = ["[방 이름 확인] 스크립트: " + VERSION,
-      "봇이 받은 방 이름(원본): [" + msg.room + "]",
-      "실제 방 이름(getRooms): [" + (realName || "확인 못함") + "]",
-      "채널ID: [" + cid + "]",
-      "보낸 사람: [" + msg.author.name + "]",
-      "대화 유형: " + (msg.isGroupChat ? "단체방" : "1:1 대화")];
-    if (cfg.rules.length) {
-      lines2.push("감시 규칙 표시이름: " + (m ? "[" + m.room + "] → O 감시 중" : "X → 감시 안함"));
-      for (var n = 0; n < cfg.rules.length; n++) {
-        var rr = cfg.rules[n];
-        lines2.push("규칙 " + (n + 1) + ": [" + rr.room + "]"
-          + (rr.channelId ? " (채널ID: " + rr.channelId + ")" : ""));
+    withConfig(function () {                        // 서버 규칙 미수신이면 받은 뒤 답장
+      var cid = "";
+      try { cid = String(msg.channelId); } catch (e) { cid = "(확인불가)"; }
+      var m = matchRule(msg.room, msg.channelId);
+      var realName = resolveRoomName(msg.channelId);
+      var lines2 = ["[방 이름 확인] 스크립트: " + VERSION,
+        "봇이 받은 방 이름(원본): [" + msg.room + "]",
+        "실제 방 이름(getRooms): [" + (realName || "확인 못함") + "]",
+        "채널ID: [" + cid + "] (타입: " + (typeof msg.channelId) + ")",
+        "보낸 사람: [" + msg.author.name + "]",
+        "대화 유형: " + (msg.isGroupChat ? "단체방" : "1:1 대화")
+          + " (isGroupChat 원시값: " + String(msg.isGroupChat) + ")",
+        "msg 원시필드: " + probeMsgFields(msg),
+        "msg 속성목록: " + listMsgKeys(msg),
+        "설정 조회: " + (cfg.loadedOnce ? "성공 (" + cfg.rules.length + "개 규칙)" : "실패/미수신")
+          + (cfg.lastError ? " — " + cfg.lastError : "")];
+      if (cfg.rules.length) {
+        lines2.push("감시 규칙 표시이름: " + (m ? "[" + m.room + "] → O 감시 중" : "X → 감시 안함"));
+        for (var n = 0; n < cfg.rules.length; n++) {
+          var rr = cfg.rules[n];
+          lines2.push("규칙 " + (n + 1) + ": [" + rr.room + "]"
+            + (rr.channelId ? " (채널ID: " + rr.channelId + ")" : ""));
+        }
+        lines2.push("(채널ID 규칙은 설정창의 채널ID 칸에 위ID를 붙여넣어 등록)");
+      } else {
+        lines2.push("서버 규칙 없음 → 스크립트 기본값 방: [" + TARGET_ROOM + "]");
       }
-      lines2.push("(채널ID 규칙은 설정창의 채널ID 칸에 위ID를 붙여넣어 등록)");
-    } else {
-      lines2.push("서버 규칙 없음 → 스크립트 기본값 방: [" + TARGET_ROOM + "]");
-    }
-    msg.reply(lines2.join("\n"));
+      msg.reply(lines2.join("\n"));
+    });
     return;
   }
 
@@ -389,3 +439,6 @@ function onMessage(msg) {
   }
 }
 bot.addListener(Event.MESSAGE, onMessage);
+
+// 시작 시 서버 설정을 즉시 받아 둔다 (재시작 직후 첫 메시지부터 규칙 적용, "서버 규칙 없음" 방지)
+ensureConfig();
