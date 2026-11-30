@@ -378,6 +378,9 @@ onUnmounted(() => {
   background: var(--surface);
   border-bottom: 1px solid var(--border-color);
   padding: 16px 24px;
+  max-height: 55vh;      /* 규칙이 많아져도 화면을 밀어내지 않도록 제한 */
+  overflow-y: auto;      /* 넘치는 내용은 패널 안에서 스크롤 */
+  flex-shrink: 0;
 }
 .settings-note {
   font-size: 12px;
