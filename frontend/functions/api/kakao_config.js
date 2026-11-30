@@ -55,6 +55,7 @@ export async function onRequest(context) {
         success: true,
         data: {
           rules: normalizeRules(cfg),
+          debugLog: !!cfg.debugLog,
           updatedAt: cfg.updatedAt || ''
         }
       })
@@ -73,14 +74,14 @@ export async function onRequest(context) {
         }))
         .filter(r => r.room || r.channelId || r.keywords.length)
 
-      await kv.put(KV_KEY, JSON.stringify({ rules, updatedAt: new Date().toISOString() }))
+      await kv.put(KV_KEY, JSON.stringify({ rules, debugLog: !!body.debugLog, updatedAt: new Date().toISOString() }))
 
-      return json({ success: true, data: { rules } })
+      return json({ success: true, data: { rules, debugLog: !!body.debugLog } })
     }
 
     // 설정 삭제 (봇은 스크립트 기본값으로 복귀)
     if (request.method === 'DELETE') {
-      await kv.put(KV_KEY, JSON.stringify({ rules: [], updatedAt: '' }))
+      await kv.put(KV_KEY, JSON.stringify({ rules: [], debugLog: false, updatedAt: '' }))
       return json({ success: true })
     }
 

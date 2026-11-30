@@ -1,7 +1,7 @@
 // ======================================================================
 //  카카오톡 키워드 감지 → 서버 전송 봇 (메신저봇R API2 방식)
 //  이 파일: https://item.sonfishing.co.kr/kakao_alert_bot.js
-//  버전: v3 (2026-11-17, 채널ID 우선매칭) — ..방이름 / ..설정 답변에 버전이 표시됨
+//  버전: v4 (2026-11-30, 미등록 방 로그) — ..방이름 / ..설정 답변에 버전이 표시됨
 //
 //  서버 설정: https://item.sonfishing.co.kr/kakao_alert 페이지의 "⚙️ 설정"
 //             (방이름 + 검색키워드 쌍을 여러 개 등록 가능, 최대 10분 내 반영)
@@ -19,7 +19,7 @@
 var bot = BotManager.getCurrentBot();
 
 /* ===== 스크립트 버전 (..방이름 / ..설정 답변에 표시) ===== */
-var VERSION = "v3 (2026-11-17, 채널ID 우선매칭)";
+var VERSION = "v4 (2026-11-30, 미등록 방 로그)";
 
 /* ============ 로컬 기본값 (서버 설정이 없을 때 사용) ============ */
 var TARGET_ROOM  = "우리방이름";                  // 감시할 채팅방 이름 (정확히 일치)
@@ -30,8 +30,9 @@ var CONFIG_TTL   = 10 * 60 * 1000;                // 설정 자동 재조회 간
 var NOTIFY       = false;                         // 감지 시 방에 알림 여부
 /* ================================================================ */
 
-var cfg = { rules: [], fetchedAt: 0 };
-// rules: [{ room: "방이름", keywords: ["키워드", ...] }, ...]
+var cfg = { rules: [], fetchedAt: 0, debugLog: false };
+// rules: [{ room: "방이름", channelId: "채널ID", keywords: ["키워드", ...] }, ...]
+// debugLog: true면 감시 규칙에 없는 방의 메시지도 서버로 전송 (진단용)
 
 function safeLog(msg) {
   try { Log.d("kakao_alert", msg); } catch (e) {}
@@ -106,7 +107,7 @@ function fetchConfig() {
         }
         rules.push({ room: String(d.room || "").trim(), keywords: old });
       }
-      cfg = { rules: rules, fetchedAt: Date.now() };
+      cfg = { rules: rules, fetchedAt: Date.now(), debugLog: !!(d && d.debugLog) };
       safeLog("서버 설정 로드 - 규칙 " + rules.length + "개");
       return;
     }
@@ -199,6 +200,7 @@ function describeConfig() {
     lines.push("서버 규칙 없음 → 스크립트 기본값");
     lines.push("1) 방: " + TARGET_ROOM + " | 키워드: " + KEYWORDS.join(", "));
   }
+  lines.push("미등록 방 로그: " + (cfg.debugLog ? "ON (미감시로그로 웹 전송 중)" : "OFF"));
   lines.push("마지막 설정 조회: " + (cfg.fetchedAt ? fmtTime(cfg.fetchedAt) : "미조회"));
   lines.push("(..새로고침 으로 즉시 재조회 가능)");
   return lines.join("\n");
@@ -224,6 +226,15 @@ function onMessage(msg) {
   }
   if (content === "..설정") {
     msg.reply(describeConfig());
+    return;
+  }
+
+  // 미등록 방 로그 상태 확인 (켜고 끄는 건 웹 설정창에서)
+  if (content === "..미감시로그") {
+    msg.reply("[미감시로그] " + (cfg.debugLog ? "ON" : "OFF")
+      + (cfg.debugLog
+        ? "\n규칙에 없는 방의 메시지도 웹 kakao_alert에 '미감시로그' 키워드로 표시 중"
+        : "\n켜기: 웹 kakao_alert → ⚙️ 설정 → 체크 → 저장 → ..새로고침"));
     return;
   }
 
@@ -274,7 +285,20 @@ function onMessage(msg) {
   ensureConfig();                                    // TTL 지났으면 백그라운드 재조회
 
   var rule = matchRule(msg.room, msg.channelId);     // 이 방에 맞는 규칙 (없으면 null)
-  if (!rule) return;                                 // 감시하지 않는 방이면 무시
+  if (!rule) {
+    // 진단용: 미등록 방 메시지도 서버로 전송 (웹 설정창의 "미등록 방 메시지 로그")
+    if (cfg.debugLog) {
+      var dbgPayload = {
+        room: String(msg.room),
+        sender: String(msg.author.name),
+        msg: String(content),
+        time: now(),
+        keyword: "미감시로그"
+      };
+      new java.lang.Thread(function () { postToServer(dbgPayload); }).start();
+    }
+    return;                                          // 감시하지 않는 방이면 무시
+  }
 
   var hits = matchKeywords(content, rule.keywords);
   if (hits.length === 0) return;                     // 키워드가 하나도 없으면 무시

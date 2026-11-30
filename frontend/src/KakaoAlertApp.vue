@@ -55,6 +55,11 @@
       </div>
       <div v-else class="rules-empty">추가된 규칙이 없습니다.</div>
 
+      <label class="debug-log-toggle" title="감시 규칙에 없는 방의 메시지도 웹에 '미감시로그' 키워드로 표시합니다. 채널ID를 모르는 채팅을 찾을 때 사용하고, 확인 후 끄세요.">
+        <input type="checkbox" v-model="debugLog" />
+        미등록 방 메시지 로그 (진단용 — 규칙에 없는 방도 웹에 표시)
+      </label>
+
       <div class="settings-actions">
         <button class="menu-btn" @click="addRule">＋ 규칙 추가</button>
         <button class="menu-btn save-btn" @click="saveConfig" :disabled="savingConfig">
@@ -144,6 +149,7 @@ const cfgRules = ref([]) // [{ room: '', keywords: '쉼표문자열' }]
 const configRuleCount = ref(0)
 const savingConfig = ref(false)
 const hasServerConfig = ref(false)
+const debugLog = ref(false) // 미등록 방 메시지 로그 (진단용)
 
 const API = '/api/kakao_alert'
 const CONFIG_API = '/api/kakao_config'
@@ -253,6 +259,7 @@ async function loadConfig() {
     cfgRules.value = toRows(data.data.rules)
     configRuleCount.value = cfgRules.value.length
     hasServerConfig.value = cfgRules.value.length > 0
+    debugLog.value = !!data.data.debugLog
     if (!cfgRules.value.length) addRule() // 편집 편의를 위해 빈 행 1개
   } catch (e) {
     /* 설정 조회 실패는 무시 (표시만 기본값으로) */
@@ -278,7 +285,7 @@ async function saveConfig() {
     const res = await fetch(CONFIG_API, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rules })
+      body: JSON.stringify({ rules, debugLog: debugLog.value })
     })
     const data = await res.json()
     if (!data.success) throw new Error(data.message || '저장 실패')
@@ -287,6 +294,7 @@ async function saveConfig() {
     if (!cfgRules.value.length) addRule()
     configRuleCount.value = data.data.rules.length
     hasServerConfig.value = data.data.rules.length > 0
+    debugLog.value = !!data.data.debugLog
     showToast(`설정 저장 완료 (${data.data.rules.length}개 규칙, 봇에 최대 10분 내 반영)`)
   } catch (e) {
     showToast('저장 실패: ' + e.message, 4000)
@@ -386,6 +394,20 @@ onUnmounted(() => {
   font-size: 12px;
   color: var(--text-tertiary);
   margin-bottom: 12px;
+}
+.debug-log-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  margin-bottom: 10px;
+  user-select: none;
+}
+.debug-log-toggle input {
+  accent-color: var(--primary);
+  cursor: pointer;
 }
 .settings-grid {
   display: flex;
