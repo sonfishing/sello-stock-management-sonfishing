@@ -95,6 +95,12 @@
             <div v-for="group in groupedItems" :key="group.room" class="room-group">
               <div class="room-group-header">
                 <span class="room-group-name">💬 {{ group.room }}</span>
+                <span
+                  v-if="group.channelId"
+                  class="room-group-cid"
+                  title="클릭하면 클립보드로 복사됩니다 — 설정창 규칙의 채널ID 칸에 붙여넣기"
+                  @click="copyChannelId(group.channelId)"
+                >채널ID: {{ group.channelId }} ⧉</span>
                 <span class="room-group-count">{{ group.list.length }}건</span>
               </div>
               <table class="product-table alert-table">
@@ -176,13 +182,28 @@ const groupedItems = computed(() => {
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(item)
   }
-  return [...groups.entries()].map(([room, list]) => ({ room, list }))
+  return [...groups.entries()].map(([room, list]) => ({
+    room,
+    list,
+    channelId: (list.find(m => m.channelId) || {}).channelId || ''
+  }))
 })
 
 function showToast(msg, ms = 2500) {
   toast.value = msg
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => { toast.value = '' }, ms)
+}
+
+function copyChannelId(cid) {
+  try {
+    navigator.clipboard.writeText(String(cid)).then(
+      () => showToast('채널ID 복사됨: ' + cid),
+      () => showToast('복사 실패 — 직접 드래그해서 복사', 4000)
+    )
+  } catch (e) {
+    showToast('복사 실패 — 직접 드래그해서 복사', 4000)
+  }
 }
 
 /* 미확인 배지 공통 키 (SideMenu 배지와 연동) */
@@ -560,9 +581,27 @@ onUnmounted(() => {
   color: var(--text-primary);
 }
 .room-group-name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.room-group-cid {
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  padding: 2px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: var(--surface);
+  white-space: nowrap;
+}
+.room-group-cid:hover {
+  color: var(--primary);
+  border-color: var(--primary);
 }
 .room-group-count {
   flex-shrink: 0;

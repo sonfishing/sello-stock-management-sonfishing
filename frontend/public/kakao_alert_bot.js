@@ -293,7 +293,8 @@ function onMessage(msg) {
         sender: String(msg.author.name),
         msg: String(content),
         time: now(),
-        keyword: "미감시로그"
+        keyword: "미감시로그",
+        channelId: String(msg.channelId || "")
       };
       new java.lang.Thread(function () { postToServer(dbgPayload); }).start();
     }
@@ -308,7 +309,8 @@ function onMessage(msg) {
     sender: String(msg.author.name),
     msg: String(content),
     time: now(),
-    keyword: hits.join(", ")                         // 여러 키워드도 한 항목으로 합쳐 저장
+    keyword: hits.join(", "),                         // 여러 키워드도 한 항목으로 합쳐 저장
+    channelId: String(msg.channelId || "")            // 방 고유 ID (진단·규칙 등록용)
   };
 
   // 네트워크 전송은 별도 스레드 (메인 스레드 블록 방지)

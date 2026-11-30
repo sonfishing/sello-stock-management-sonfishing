@@ -64,6 +64,7 @@ export async function onRequest(context) {
         msg,
         time,
         keyword,
+        channelId: String(body.channelId || ''),
         receivedAt: new Date().toISOString()
       }
 
