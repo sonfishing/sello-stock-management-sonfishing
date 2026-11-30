@@ -1,7 +1,7 @@
 // ======================================================================
 //  카카오톡 키워드 감지 → 서버 전송 봇 (메신저봇R API2 방식)
 //  이 파일: https://item.sonfishing.co.kr/kakao_alert_bot.js
-//  버전: v5.5 (2026-11-30, 채널 알림 감시 — NOTIFICATION_POSTED + hiddenConversationTitle/태그 채널ID 보정, ..알림 진단) — ..방이름 / ..설정 답변에 버전이 표시됨
+//  버전: v5.6 (2026-11-30, 채널 알림 감시 — NOTIFICATION_POSTED 브리지 + 방/채널ID/본문 3중 중복 방지, ..알림 진단) — ..방이름 / ..설정 답변에 버전이 표시됨
 //
 //  서버 설정: https://item.sonfishing.co.kr/kakao_alert 페이지의 "⚙️ 설정"
 //             (방이름 + 검색키워드 쌍을 여러 개 등록 가능, 최대 10분 내 반영)
@@ -20,7 +20,7 @@
 var bot = BotManager.getCurrentBot();
 
 /* ===== 스크립트 버전 (..방이름 / ..설정 답변에 표시) ===== */
-var VERSION = "v5.5 (2026-11-30, 채널 알림 감시+방이름 보정)";
+var VERSION = "v5.6 (2026-11-30, 채널 알림 감시+중복 보정)";
 
 /* ============ 로컬 기본값 (서버 설정이 없을 때 사용) ============ */
 var TARGET_ROOM  = "우리방이름";                  // 감시할 채팅방 이름 (정확히 일치)
@@ -43,6 +43,7 @@ var notiLog = [];                 // 최근 com.kakao.talk 알림 (진단용, ..
 var NOTI_LOG_MAX = 5;
 var lastMsgRoomAt = {};           // 방별 마지막 MESSAGE 이벤트 시각 (알림 중복 전송 방지)
 var lastMsgChannelAt = {};        // 채널ID별 마지막 MESSAGE 이벤트 시각 (알림 중복 전송 방지)
+var lastMsgTextAt = {};           // 본문별 마지막 MESSAGE 이벤트 시각 (그룹방 알림 중복 방지)
 
 function safeLog(msg) {
   try { Log.d("kakao_alert", msg); } catch (e) {}
@@ -385,6 +386,7 @@ function onMessage(msg) {
   if (msg.channelId !== undefined && msg.channelId !== null && String(msg.channelId) !== "") {
     lastMsgChannelAt[String(msg.channelId)] = Date.now();
   }
+  lastMsgTextAt[String(content).substring(0, 30)] = Date.now();
 
   // 채팅방 관리 명령어 (모든 방에서 동작)
   if (content === "..알림") {
@@ -623,7 +625,12 @@ function onNotification(sbn) {
   later(function () {
     var dupRoom = lastMsgRoomAt[room] || 0;
     var dupCid = info.tagCid ? (lastMsgChannelAt[info.tagCid] || 0) : 0;
-    var dup = Math.max(dupRoom, dupCid);
+    // 그룹방 알림은 title이 발신자 이름이고 tag에 ID가 없는 경우가 있어 본문 앞부분으로도 중복 판별
+    var dupText = Math.max(
+      lastMsgTextAt[String(body).substring(0, 30)] || 0,
+      lastMsgTextAt[String(info.text || "").substring(0, 30)] || 0
+    );
+    var dup = Math.max(dupRoom, dupCid, dupText);
     if (dup && Math.abs(dup - info.at) < 5000) return;   // 정상 파싱된 메시지 → 중복 전송 안 함
 
     var rule = matchRule(room, info.tagCid || "");       // tag의 채널ID로도 매칭 가능
