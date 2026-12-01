@@ -51,7 +51,8 @@ const links = [
   { href: 'eflex_import.html', icon: '📥', label: '이플렉스 입고' },
   { href: 'cs_todolist.html', icon: '📋', label: '해야할일' },
   { href: 'kanban.html', icon: '💬', label: 'CS처리' },
-  { href: 'kakao_alert.html', icon: '🔔', label: '카카오 알림' }
+  { href: 'kakao_alert.html', icon: '🔔', label: '카카오 알림' },
+  { href: 'kakao_hook.html', icon: '🚨', label: '품절 접수' }
 ]
 
 /* 카카오 알림 미확인 배지 (localStorage에 마지막 확인 시각 저장) */

@@ -51,12 +51,18 @@ export async function onRequest(context) {
     // 메신저봇R / 웹에서 현재 설정 조회
     if (request.method === 'GET') {
       const cfg = (await kv.get(KV_KEY, { type: 'json' })) || {}
+      const hook = (await kv.get('kakao_hook_config', { type: 'json' })) || {}
       return json({
         success: true,
         data: {
           rules: normalizeRules(cfg),
           debugLog: !!cfg.debugLog,
-          updatedAt: cfg.updatedAt || ''
+          updatedAt: cfg.updatedAt || '',
+          hook: {
+            enabled: hook.enabled !== false,
+            rooms: Array.isArray(hook.rooms) ? hook.rooms : [],
+            keywords: Array.isArray(hook.keywords) ? hook.keywords : []
+          }
         }
       })
     }

@@ -1,7 +1,7 @@
 // ======================================================================
 //  카카오톡 키워드 감지 → 서버 전송 봇 (메신저봇R API2 방식)
 //  이 파일: https://item.sonfishing.co.kr/kakao_alert_bot.js
-//  버전: v5.6 (2026-11-30, 채널 알림 감시 — NOTIFICATION_POSTED 브리지 + 방/채널ID/본문 3중 중복 방지, ..알림 진단) — ..방이름 / ..설정 답변에 버전이 표시됨
+//  버전: v5.7 (2026-12-01, 키워드 훅 — 방/키워드 조건 시 /api/kakao_hook 호출로 상품코드 자동 접수, 설정은 '품절 접수' 페이지) — ..방이름 / ..설정 답변에 버전이 표시됨
 //
 //  서버 설정: https://item.sonfishing.co.kr/kakao_alert 페이지의 "⚙️ 설정"
 //             (방이름 + 검색키워드 쌍을 여러 개 등록 가능, 최대 10분 내 반영)
@@ -20,18 +20,19 @@
 var bot = BotManager.getCurrentBot();
 
 /* ===== 스크립트 버전 (..방이름 / ..설정 답변에 표시) ===== */
-var VERSION = "v5.6 (2026-11-30, 채널 알림 감시+중복 보정)";
+var VERSION = "v5.7 (2026-12-01, 키워드 훅)";
 
 /* ============ 로컬 기본값 (서버 설정이 없을 때 사용) ============ */
 var TARGET_ROOM  = "우리방이름";                  // 감시할 채팅방 이름 (정확히 일치)
 var KEYWORDS     = ["공지", "긴급", "모집"];      // 검색할 단어
 var API_URL      = "https://item.sonfishing.co.kr/api/kakao_alert";  // 메시지 전송
 var CONFIG_URL   = "https://item.sonfishing.co.kr/api/kakao_config"; // 설정 조회
+var HOOK_URL     = "https://item.sonfishing.co.kr/api/kakao_hook";   // 키워드 훅 (상품코드 추출 → 품절 접수)
 var CONFIG_TTL   = 10 * 60 * 1000;                // 설정 자동 재조회 간격 (10분)
 var NOTIFY       = false;                         // 감지 시 방에 알림 여부
 /* ================================================================ */
 
-var cfg = { rules: [], fetchedAt: 0, debugLog: false, loadedOnce: false, lastError: "", nextRetryAt: 0 };
+var cfg = { rules: [], fetchedAt: 0, debugLog: false, loadedOnce: false, lastError: "", nextRetryAt: 0, hook: { enabled: false, rooms: [], keywords: [] } };
 // rules: [{ room: "방이름", channelId: "채널ID", keywords: ["키워드", ...] }, ...]
 // debugLog: true면 감시 규칙에 없는 방의 메시지도 서버로 전송 (진단용)
 // loadedOnce: 서버 설정을 한 번이라도 성공적으로 받았는지
@@ -205,7 +206,20 @@ function fetchConfig() {
         }
         rules.push({ room: String(d.room || "").trim(), keywords: old });
       }
-      cfg = { rules: rules, fetchedAt: Date.now(), debugLog: !!(d && d.debugLog), loadedOnce: true, lastError: "", nextRetryAt: 0 };
+      var hk = d.hook || {};
+      cfg = {
+        rules: rules,
+        fetchedAt: Date.now(),
+        debugLog: !!(d && d.debugLog),
+        loadedOnce: true,
+        lastError: "",
+        nextRetryAt: 0,
+        hook: {
+          enabled: hk.enabled !== false,
+          rooms: (hk.rooms instanceof Array ? hk.rooms : []),
+          keywords: (hk.keywords instanceof Array ? hk.keywords : [])
+        }
+      };
       safeLog("서버 설정 로드 - 규칙 " + rules.length + "개");
       return;
     }
@@ -287,6 +301,42 @@ function matchKeywords(text, kws) {     // 주어진 키워드 중 메시지에 
   for (var i = 0; i < kws.length; i++)
     if (text.indexOf(kws[i]) !== -1) hit.push(kws[i]);
   return hit;
+}
+
+/* ===== 키워드 훅 (품절 접수) ===== */
+// 방/키워드 조건이 맞으면 매칭된 키워드 배열 반환, 아니면 null
+function hookKeywordsFor(room, text) {
+  var h = cfg.hook;
+  if (!h || !h.enabled) return null;
+  var rooms = h.rooms || [], kws = h.keywords || [];
+  if (rooms.length) {
+    var roomOk = false;
+    for (var i = 0; i < rooms.length; i++) {
+      if (String(rooms[i]) === String(room)) { roomOk = true; break; }
+    }
+    if (!roomOk) return null;
+  }
+  if (!kws.length) return null;          // 키워드가 없으면 훅 안 함
+  var hits = matchKeywords(String(text), kws);
+  return hits.length ? hits : null;
+}
+
+// 훅 전송 (상품코드 추출은 서버에서 수행)
+function sendHook(room, sender, text, timeStr, channelId) {
+  var hits = hookKeywordsFor(room, text);
+  if (!hits) return;
+  var payload = {
+    room: String(room),
+    sender: String(sender),
+    msg: String(text),
+    time: String(timeStr || now()),
+    keyword: hits.join(", "),
+    channelId: String(channelId || "")
+  };
+  runAsync(function () {
+    try { httpPost(HOOK_URL, JSON.stringify(payload)); }
+    catch (e) { safeLog("훅 전송 실패: " + e); }
+  });
 }
 
 /* ===== 실제 방 이름 변환 (채널ID → BotManager.getRooms()의 방 이름) ===== */
@@ -372,6 +422,11 @@ function describeConfig() {
     lines.push("1) 방: " + TARGET_ROOM + " | 키워드: " + KEYWORDS.join(", "));
   }
   lines.push("미등록 방 로그: " + (cfg.debugLog ? "ON (미감시로그로 웹 전송 중)" : "OFF"));
+  var hkc = cfg.hook || {};
+  lines.push("키워드 훅: " + (hkc.enabled
+    ? "ON (방: " + ((hkc.rooms && hkc.rooms.length) ? hkc.rooms.join(", ") : "모든 방")
+      + " / 키워드: " + ((hkc.keywords && hkc.keywords.length) ? hkc.keywords.join(", ") : "(없음 → 동작 안 함)") + ")"
+    : "OFF"));
   lines.push("마지막 설정 조회: " + (cfg.fetchedAt ? fmtTime(cfg.fetchedAt) : "미조회")
     + (cfg.loadedOnce ? " (성공)" : " (서버 설정 미수신)"));
   if (cfg.lastError) lines.push("조회 오류: " + cfg.lastError);
@@ -518,6 +573,9 @@ function onMessage(msg) {
 
   ensureConfig();                                    // TTL 지났으면 백그라운드 재조회
 
+  // 키워드 훅 (규칙 매칭과 무관하게 방/키워드 조건이 맞으면 품절 접수로 전송)
+  sendHook(String(msg.room), String(msg.author.name), String(content), now(), String(msg.channelId || ""));
+
   var rule = matchRule(msg.room, msg.channelId);     // 이 방에 맞는 규칙 (없으면 null)
   if (!rule) {
     // 진단용: 미등록 방 메시지도 서버로 전송 (웹 설정창의 "미등록 방 메시지 로그")
@@ -632,6 +690,9 @@ function onNotification(sbn) {
     );
     var dup = Math.max(dupRoom, dupCid, dupText);
     if (dup && Math.abs(dup - info.at) < 5000) return;   // 정상 파싱된 메시지 → 중복 전송 안 함
+
+    // 키워드 훅 (채널 알림도 품절 접수로 전송)
+    sendHook(room, info.sub || room, body, fmtDate(info.at), info.tagCid || "");
 
     var rule = matchRule(room, info.tagCid || "");       // tag의 채널ID로도 매칭 가능
     if (!rule) {
