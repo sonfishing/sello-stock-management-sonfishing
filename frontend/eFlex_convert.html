@@ -1567,8 +1567,7 @@
                             const unit = splitUnits[productCode.toLowerCase()];
 
                             if (unit && !isNaN(qty) && qty >= unit) {
-                                // 박스 1개면 분리가 아니므로 [] 없이 묶음배송
-                                const willSplit = Math.floor(qty / unit) + (qty % unit > 0 ? 1 : 0) > 1;
+                                // 박스단위 이상 수량은 수량 분리 여부와 무관하게 []로 일반 제품과 구분
                                 let remaining = qty;
                                 let splitIdx = 0;
                                 while (remaining >= unit) {
@@ -1585,13 +1584,9 @@
                                     splitIdx++;
 
                                     const recipient = (newRow['받는사람'] || '').toString();
-                                    // 실제 수량 분리가 일어난 주문에만 박스 순번 부여
-                                    if (willSplit) {
-                                        splitRowSet.add(newRow);
-                                        newRow['받는사람'] = isMultiRow ? `${recipient}[${sequenceMap[personKey]++}]` : recipient;
-                                    } else {
-                                        newRow['받는사람'] = recipient;
-                                    }
+                                    // 박스단위 행은 일반 제품과 분리되도록 순번 부여
+                                    splitRowSet.add(newRow);
+                                    newRow['받는사람'] = isMultiRow ? `${recipient}[${sequenceMap[personKey]++}]` : recipient;
 
                                     newRows.push(newRow);
                                     remaining -= unit;
@@ -1610,13 +1605,9 @@
                                     }
 
                                     const recipient = (newRow['받는사람'] || '').toString();
-                                    // 분리된 주문의 잔여 행만 [0]
-                                    if (willSplit) {
-                                        splitRowSet.add(newRow);
-                                        newRow['받는사람'] = isMultiRow ? `${recipient}[0]` : recipient;
-                                    } else {
-                                        newRow['받는사람'] = recipient;
-                                    }
+                                    // 박스단위 주문의 잔여 행은 [0]
+                                    splitRowSet.add(newRow);
+                                    newRow['받는사람'] = isMultiRow ? `${recipient}[0]` : recipient;
 
                                     newRows.push(newRow);
                                 }
