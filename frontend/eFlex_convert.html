@@ -1519,11 +1519,8 @@
                 // 박스단위(분할 대상) 상품코드 집합 — 상품명의 ": 낱개N매" 제거 조건에 사용
                 const boxUnitCodes = new Set([...Object.keys(splitUnits), 'son18050', 'son180100']);
 
-                // 박스 분할/박스단위로 등록된 관리코드인지 판정 (미등록 코드는 묶음배송 → 순번 미부여)
-                const isRegisteredManagementCode = (row) => {
-                    const code = ((row['관리코드'] || '').toString().trim().split(/\s+/)[0] || '').toLowerCase();
-                    return !!code && boxUnitCodes.has(code);
-                };
+                // 수량 분리로 실제 2행 이상으로 나뉜 행만 [] 순번 대상 (행 객체 기록용, 엑셀 출력에는 안 나감)
+                const splitRowSet = new WeakSet();
 
                 const splitDataIfNeeded = (data) => {
                     if (!useSplitRows.value) return data;
@@ -1570,6 +1567,8 @@
                             const unit = splitUnits[productCode.toLowerCase()];
 
                             if (unit && !isNaN(qty) && qty >= unit) {
+                                // 박스 1개면 분리가 아니므로 [] 없이 묶음배송
+                                const willSplit = Math.floor(qty / unit) + (qty % unit > 0 ? 1 : 0) > 1;
                                 let remaining = qty;
                                 let splitIdx = 0;
                                 while (remaining >= unit) {
@@ -1586,8 +1585,13 @@
                                     splitIdx++;
 
                                     const recipient = (newRow['받는사람'] || '').toString();
-                                    // 여러 건일 때만 순번 부여
-                                    newRow['받는사람'] = isMultiRow ? `${recipient}[${sequenceMap[personKey]++}]` : recipient;
+                                    // 실제 수량 분리가 일어난 주문에만 박스 순번 부여
+                                    if (willSplit) {
+                                        splitRowSet.add(newRow);
+                                        newRow['받는사람'] = isMultiRow ? `${recipient}[${sequenceMap[personKey]++}]` : recipient;
+                                    } else {
+                                        newRow['받는사람'] = recipient;
+                                    }
 
                                     newRows.push(newRow);
                                     remaining -= unit;
@@ -1606,8 +1610,13 @@
                                     }
 
                                     const recipient = (newRow['받는사람'] || '').toString();
-                                    // 여러 건일 때만 순번 부여 (짜투리는 0)
-                                    newRow['받는사람'] = isMultiRow ? `${recipient}[0]` : recipient;
+                                    // 분리된 주문의 잔여 행만 [0]
+                                    if (willSplit) {
+                                        splitRowSet.add(newRow);
+                                        newRow['받는사람'] = isMultiRow ? `${recipient}[0]` : recipient;
+                                    } else {
+                                        newRow['받는사람'] = recipient;
+                                    }
 
                                     newRows.push(newRow);
                                 }
@@ -1619,14 +1628,14 @@
                                     newRow['상품명'] = pName.replace(/(\d+)\s*(EA|매)/gi, (match, p1, p2) => qty + p2);
                                 }
                                 const recipient = (newRow['받는사람'] || '').toString();
-                                // 미등록 관리코드는 같은 주문(DB)이면 묶음배송 → 순번 없이 이름만
-                                newRow['받는사람'] = (isMultiRow && isRegisteredManagementCode(newRow)) ? `${recipient}[0]` : recipient;
+                                // 수량 분리 없이 1행이면 묶음배송 → 순번 없이 이름만
+                                newRow['받는사람'] = recipient;
                                 newRows.push(newRow);
                             }
                         } else {
                             const newRow = JSON.parse(JSON.stringify(row));
                             const recipient = (newRow['받는사람'] || '').toString();
-                            newRow['받는사람'] = (isMultiRow && isRegisteredManagementCode(newRow)) ? `${recipient}[0]` : recipient;
+                            newRow['받는사람'] = recipient;
                             newRows.push(newRow);
                         }
                     });
@@ -1741,8 +1750,8 @@
                             const parts = (row['관리코드'] || '').toString().trim().split(/\s+/);
                             const qty = parseInt(parts[1], 10);
                             const unit = splitUnits[(parts[0] || '').toLowerCase()];
-                            // 미등록 관리코드는 같은 주문(DB)이면 묶음배송 → 순번 없이 이름만, 번호 소비도 하지 않음
-                            if (!isRegisteredManagementCode(row)) {
+                            // 수량 분리로 생긴 행만 박스 순번 유지 (분리 안 된 행은 묶음배송 → 이름만)
+                            if (!splitRowSet.has(row)) {
                                 row['받는사람'] = base;
                                 return;
                             }
