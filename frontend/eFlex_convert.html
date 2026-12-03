@@ -10,7 +10,7 @@
     <!-- SheetJS CDN -->
     <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
     <!-- 카카오 우편번호 찾기 -->
-    <script src="https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+    <script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
     <!-- Google Fonts -->
     <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.css" rel="stylesheet">
     <style>
@@ -1623,8 +1623,24 @@
                     showManualModal.value = false;
                 };
 
-                const openDaumPostcode = () => {
-                    if (typeof daum === 'undefined' || !daum.Postcode) {
+                // 카카오 CDN(t1.kakaocdn.net) 실패 시 다음 CDN(t1.daumcdn.net)으로 재시도
+                const loadPostcodeScript = () => new Promise((resolve, reject) => {
+                    if (typeof daum !== 'undefined' && daum.Postcode) return resolve();
+                    const script = document.createElement('script');
+                    script.src = 'https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
+                    script.onload = () => {
+                        if (typeof daum !== 'undefined' && daum.Postcode) resolve();
+                        else reject(new Error('postcode script unavailable'));
+                    };
+                    script.onerror = () => reject(new Error('postcode script load failed'));
+                    document.head.appendChild(script);
+                });
+
+                const openDaumPostcode = async () => {
+                    try {
+                        await loadPostcodeScript();
+                    } catch (err) {
+                        console.error(err);
                         alert('카카오 우편번호 찾기 스크립트를 불러오지 못했습니다. 페이지를 새로고침해 주세요.');
                         return;
                     }
