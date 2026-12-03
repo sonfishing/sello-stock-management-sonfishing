@@ -1670,6 +1670,9 @@
                     const fullAddress = `${address} ${(manualForm.detailAddress || '').trim()}`.trim();
                     const productName = (manualForm.productName || '').trim() || `${code} ${qty}EA`;
                     const dbNumber = (manualForm.dbNumber || '').trim() || `MANUAL-${Date.now()}-${manualOrders.value.length + 1}`;
+                    // 주문일자는 오늘 날짜(YYYY-MM-DD)로 처리 (변환 시 집하예정일에서 날짜를 읽음)
+                    const now = new Date();
+                    const todayStr = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
                     manualOrders.value.push({
                         '받는사람': recipient,
                         '휴대폰': phone,
@@ -1681,7 +1684,8 @@
                         '수량': 1,
                         'DB번호': dbNumber,
                         '주문번호': (manualForm.orderNo || '').trim(),
-                        '배송메세지': (manualForm.message || '').trim()
+                        '배송메세지': (manualForm.message || '').trim(),
+                        '집하예정일': todayStr
                     });
                     closeManualModal();
                     status.value = `✍️ 수동 주문 ${manualOrders.value.length}건이 추가되었습니다. 변환 시 함께 처리됩니다.`;
