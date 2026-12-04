@@ -1410,7 +1410,7 @@
                     data.forEach(row => {
                         let name = (row['받는사람명'] || row['받는사람'] || '').toString();
                         // 이름 뒤의 (순번) 제거: (0), (1), (2)... 등을 제거하여 동일인으로 인식하게 함
-                        const cleanName = name.replace(/(\(\d+\)|\[\d+\])$/, '');
+                        const cleanName = name.replace(/(\[\d+\])$/, '');
                         const key = `${cleanName}_${row['받는사람 주소'] || row['주소']}_${row['받는사람 전화번호'] || row['휴대폰']}`;
                         uniqueSet.add(key);
                     });
@@ -1716,7 +1716,7 @@
                     data.forEach(row => {
                         let name = (row['받는사람'] || '').toString().trim();
                         // 이름 뒤의 (순번) 제거 로직 동일하게 적용
-                        const cleanName = name.replace(/(\(\d+\)|\[\d+\])$/, '');
+                        const cleanName = name.replace(/(\[\d+\])$/, '');
                         const key = `${cleanName}_${row['주소']}_${row['휴대폰']}`;
                         uniqueSet.add(key);
                     });
@@ -1964,7 +1964,7 @@
                 };
 
                 // ── 합포장: 분할 후 남은 잔여 수량을 같은 수령인·같은 품목끼리 모아 재패킹 ──
-                const stripRecipientSuffix = (name) => String(name || '').replace(/(\(\d+\)|\[\d+\])$/, '');
+                const stripRecipientSuffix = (name) => String(name || '').replace(/(\[\d+\])$/, '');
 
                 const packItemBaseName = (row) => {
                     const name = (row['상품명'] || '').toString();
