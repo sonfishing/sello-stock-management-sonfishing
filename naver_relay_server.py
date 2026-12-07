@@ -103,9 +103,11 @@ def update_naver_stock(token, product, new_stock_quantity):
 
         put_url = f"https://api.commerce.naver.com/external/v2/products/origin-products/{origin_product_no}"
         detail_attr = origin.get("detailAttribute", {})
+        # PUT 역직렬화 오류 방지: customerBenefit은 GET 응답이 배열이지만 PUT은 객체를 기대함 → 제외
+        origin_for_put = {k: v for k, v in origin.items() if k != "customerBenefit"}
         put_body = {
             "originProduct": {
-                **origin,
+                **origin_for_put,
                 "detailAttribute": {
                     **detail_attr,
                     "supplementProductInfo": supplement_info

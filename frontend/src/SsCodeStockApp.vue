@@ -40,6 +40,7 @@
             <option value="전시대기">전시대기</option>
             <option value="전시중지">전시중지</option>
           </select>
+          <button class="search-btn" @click="searchProducts">🔍 검색</button>
         </div>
       </div>
     </header>
@@ -65,7 +66,7 @@
         </div>
 
         <div v-else-if="products.length > 0" class="table-container">
-          <div class="table-wrapper">
+          <div class="table-wrapper desktop-only">
               <table class="product-table">
               <thead>
                 <tr>
@@ -150,11 +151,64 @@
               </tbody>
             </table>
           </div>
+
+          <div class="mobile-cards">
+            <div v-for="product in products" :key="'m-' + product.id"
+                 class="mobile-card"
+                 :class="{ 'row-modified': modifiedRows.has(product.id), 'row-completed': completedRows.has(product.id) }">
+              <div class="mc-header">
+                <span class="mc-category">{{ product.category || '-' }}</span>
+                <span class="mc-code">{{ product.channel_product_no || product.origin_product_no || '-' }}</span>
+              </div>
+              <div class="mc-name">{{ product.name || '-' }}</div>
+              <div class="mc-option" v-if="product.option_name">{{ product.option_name }}</div>
+              <div class="mc-info">
+                <div class="mc-info-item"><span>기본가</span><b>{{ product.base_price?.toLocaleString() || '-' }}</b></div>
+                <div class="mc-info-item"><span>옵션가</span><b>{{ product.additional_price?.toLocaleString() || '-' }}</b></div>
+                <div class="mc-info-item"><span>상태</span><b>{{ product.status || '-' }}</b></div>
+                <div class="mc-info-item"><span>스토어</span><b>{{ product.seller_code || '-' }}</b></div>
+              </div>
+              <div class="mc-actions">
+                <label class="mc-qty-label">재고
+                  <input
+                    type="number"
+                    class="qty-input"
+                    :value="editQuantities[product.id] ?? product.stock_quantity ?? 0"
+                    @input="onQtyInput(product.id, $event)"
+                  />
+                </label>
+                <select
+                  class="display-select"
+                  :value="editDisplayStatuses[product.id] ?? product.display_status ?? ''"
+                  @change="onDisplayStatusChange(product.id, $event)"
+                >
+                  <template v-if="product.category === '원상품'">
+                    <option value="전시중">전시중</option>
+                    <option value="전시대기">전시대기</option>
+                    <option value="전시중지">전시중지</option>
+                  </template>
+                  <template v-else>
+                    <option value="Y">Y</option>
+                    <option value="N">N</option>
+                  </template>
+                </select>
+                <button
+                  class="update-btn"
+                  :disabled="updating.has(product.id)"
+                  @click="updateStock(product)"
+                >
+                  {{ updating.has(product.id) ? '처리중...' : '수정' }}
+                </button>
+              </div>
+            </div>
+          </div>
+
           <div class="zero-stock-footer">
             <div class="footer-stat">
               <span class="stat-label">검색 결과:</span>
               <span class="stat-value">{{ products.length }}개</span>
             </div>
+            <button class="copy-btn" @click="copyProductNumbers">📋 상품번호 복사</button>
           </div>
         </div>
 
@@ -212,6 +266,37 @@ const syncProgress = ref('')
 function showToast(msg) {
   toastMessage.value = msg
   setTimeout(() => { toastMessage.value = '' }, 3000)
+}
+
+async function copyProductNumbers() {
+  const seen = new Set()
+  const nums = []
+  for (const p of products.value) {
+    const num = p.channel_product_no || p.origin_product_no
+    if (num && !seen.has(num)) {
+      seen.add(num)
+      nums.push(num)
+    }
+  }
+  if (nums.length === 0) {
+    showToast('복사할 상품번호가 없습니다.')
+    return
+  }
+  const text = nums.join(',')
+  try {
+    await navigator.clipboard.writeText(text)
+    showToast(`상품번호 ${nums.length}개가 복사되었습니다.`)
+  } catch (e) {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    document.execCommand('copy')
+    document.body.removeChild(ta)
+    showToast(`상품번호 ${nums.length}개가 복사되었습니다.`)
+  }
 }
 
 function onQtyInput(id, event) {
@@ -612,12 +697,31 @@ async function testRelay() {
   display: flex;
   justify-content: flex-end;
   align-items: center;
+  gap: 12px;
   padding: 16px 24px;
   background: var(--surface);
   border-radius: 12px;
   border: 1px solid var(--border-color);
   box-shadow: var(--shadow);
   margin-top: 16px;
+}
+
+.copy-btn {
+  padding: 8px 16px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  white-space: nowrap;
+}
+.copy-btn:hover {
+  background: var(--bg-main);
+  border-color: var(--primary);
+  color: var(--primary);
 }
 .footer-stat {
   display: flex;
@@ -750,5 +854,164 @@ async function testRelay() {
   border: 1px solid #fca5a5;
 }
 
+.search-btn {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 10px;
+  background: var(--primary, #1B64DA);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+  white-space: nowrap;
+}
+.search-btn:hover { background: #1552b3; }
 
+.mobile-cards { display: none; }
+
+/* ─── Mobile Responsive ─────────────────────────────────────────────────── */
+@media (max-width: 768px) {
+  .desktop-only { display: none; }
+  .mobile-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    overflow-y: auto;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .top-bar {
+    flex-direction: column;
+    align-items: stretch;
+    height: auto;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .left-actions { flex-wrap: wrap; gap: 6px; }
+  .left-actions .title {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: left;
+  }
+  .left-actions .menu-btn {
+    margin-left: 0 !important;
+    padding: 9px 8px;
+    font-size: 12px;
+    justify-content: center;
+    flex: 1 1 30%;
+  }
+  .left-actions .hamburger-btn { flex: 0 0 auto; }
+
+  .right-actions { width: 100%; }
+  .search-box { flex-wrap: wrap; gap: 6px; }
+  .search-box .clean-search-input { flex: 1 1 100%; width: auto; padding: 10px 12px; font-size: 15px; }
+  .search-box .filter-select { flex: 1 1 30%; min-width: 0; padding: 10px 8px; }
+  .search-btn { flex: 1 1 100%; padding: 10px; font-size: 14px; }
+
+  .content-area { padding: 10px; padding-bottom: 8px; }
+  .table-container { margin-bottom: 12px; border-radius: 10px; }
+
+  .zero-stock-footer { justify-content: space-between; padding: 10px 12px; margin-top: 0; }
+  .copy-btn { flex: 0 0 auto; }
+
+  .mobile-card {
+    background: var(--surface);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 12px;
+    box-shadow: var(--shadow);
+    transition: background-color 0.2s ease;
+  }
+  .mobile-card.row-modified { background-color: #fef2f2; }
+  .mobile-card.row-completed { background-color: #f0fdf4; }
+
+  .mc-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+  }
+  .mc-category {
+    background: var(--bg-main);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+  .mc-code {
+    font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mc-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text-primary);
+    line-height: 1.4;
+    margin-bottom: 4px;
+    word-break: break-all;
+  }
+  .mc-option {
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+  }
+  .mc-info {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 12px;
+    padding: 8px 0;
+    border-top: 1px solid var(--border-color);
+    border-bottom: 1px solid var(--border-color);
+    margin-bottom: 10px;
+  }
+  .mc-info-item { display: flex; justify-content: space-between; font-size: 12px; }
+  .mc-info-item span { color: var(--text-secondary); }
+  .mc-info-item b { color: var(--text-primary); font-weight: 600; }
+
+  .mc-actions { display: flex; align-items: center; gap: 8px; }
+  .mc-qty-label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--text-secondary);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .mc-actions .qty-input { flex: 1; min-width: 60px; width: 70px; padding: 8px 6px; font-size: 15px; }
+  .mc-actions .display-select { flex: 1.2; min-width: 0; padding: 8px 6px; font-size: 13px; }
+  .mc-actions .update-btn { padding: 10px 16px; font-size: 14px; white-space: nowrap; }
+
+  .test-result {
+    max-width: calc(100vw - 24px);
+    width: calc(100vw - 24px);
+    bottom: 20px;
+    font-size: 12px;
+    padding: 10px 12px;
+  }
+  .toast { max-width: calc(100vw - 24px); font-size: 13px; padding: 10px 16px; text-align: center; }
+}
+
+@media (max-width: 400px) {
+  .left-actions .menu-btn { flex: 1 1 45%; }
+  .search-box .filter-select { flex: 1 1 45%; }
+  .mc-actions { flex-wrap: wrap; }
+  .mc-actions .qty-input { flex: 1; width: auto; }
+  .mc-actions .display-select { flex: 1; }
+  .mc-actions .update-btn { flex: 1 1 100%; }
+}
 </style>

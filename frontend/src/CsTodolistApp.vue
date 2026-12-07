@@ -558,7 +558,7 @@ onMounted(loadCards)
 .card-edit-input {
   width: 100%; border: 2px solid #3b82f6; border-radius: 6px;
   padding: 6px 8px; font-size: 14px; font-family: inherit;
-  resize: none; outline: none; line-height: 1.4;
+  resize: vertical; min-height: 34px; outline: none; line-height: 1.4;
 }
 .card-edit-input + .card-edit-input { margin-top: 6px; }
 .edit-area { display: flex; flex-direction: column; width: 100%; }
@@ -566,7 +566,7 @@ onMounted(loadCards)
 .note-input {
   width: 100%; border: 1px solid #e5e7eb; border-radius: 6px;
   padding: 6px 8px; font-size: 12px; font-family: inherit;
-  resize: none; outline: none; line-height: 1.4; color: #6b7280; background: #f9fafb;
+  resize: vertical; min-height: 34px; outline: none; line-height: 1.4; color: #6b7280; background: #f9fafb;
 }
 .note-input:focus { border-color: #3b82f6; background: white; }
 .add-card-area { display: flex; gap: 4px; padding: 4px; }
